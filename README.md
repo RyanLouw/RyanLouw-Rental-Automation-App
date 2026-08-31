@@ -259,6 +259,14 @@ dotnet run --project RLRentalApp.Web/RLRentalApp.Web.csproj
 
 Use the `GmailSmtp` section in `RLRentalApp.Web/appsettings.Development.json` (or environment variables in production).
 
+The development filename must be exactly `appsettings.Development.json` (including
+the plural `appsettings` and the full environment name). At runtime, user-secrets,
+`GmailSmtp__...` environment variables, and command-line values override values in
+that file. `appsettings.Local.json` is loaded for private local settings, while
+environment variables and command-line values retain the highest precedence. After
+changing email settings, restart the web application so the SMTP service receives
+the current values.
+
 ```json
 "GmailSmtp": {
   "Host": "smtp.gmail.com",

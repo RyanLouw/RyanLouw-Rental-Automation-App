@@ -26,6 +26,7 @@ public class GmailEmailServiceTests
 
         Assert.Contains("GmailSmtp:Username", exception.Message);
         Assert.Contains("one email address only", exception.Message);
+        Assert.Contains("environment-variable overrides", exception.Message);
     }
 
     [Fact]

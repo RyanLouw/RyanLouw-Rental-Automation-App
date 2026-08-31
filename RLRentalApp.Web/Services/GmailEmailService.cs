@@ -85,7 +85,8 @@ public class GmailEmailService : IEmailService
             || (requirePlainAddress && !string.Equals(address.Address, normalizedValue, StringComparison.OrdinalIgnoreCase)))
         {
             throw new InvalidOperationException(
-                $"The {settingName} is invalid. Enter one email address only, for example name@example.com.");
+                $"The effective {settingName} value is invalid. Enter one email address only, for example name@example.com. " +
+                "Check appsettings.Development.json, appsettings.Local.json, user-secrets, and GmailSmtp__ environment-variable overrides, then restart the app.");
         }
 
         return address;
