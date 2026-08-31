@@ -200,6 +200,21 @@
                     <input class="form-control" type="password" id="servicePdfPassword" autocomplete="off" placeholder="Leave blank unless the PDF asks for a password" />
                     <div class="form-text">Some water/electricity PDFs are protected. Enter that PDF password here before parsing.</div>
                 </div>
+                <details class="mb-3" id="servicePdfProfileSection">
+                    <summary class="fw-semibold">PDF wording for this property</summary>
+                    <p class="small text-muted mt-2 mb-2">If a value is not found, copy the exact description from the PDF here. Enter one alternative phrase per line. The built-in wording will still be used.</p>
+                    <div class="row g-2">
+                        <div class="col-md-6"><label class="form-label" for="electricitySearchTerms">Electricity wording</label><textarea class="form-control" id="electricitySearchTerms" rows="2" placeholder="Example: ELEKTRISITEIT"></textarea></div>
+                        <div class="col-md-6"><label class="form-label" for="waterSearchTerms">Water wording</label><textarea class="form-control" id="waterSearchTerms" rows="2" placeholder="Example: WATER CONSUMPTION"></textarea></div>
+                        <div class="col-md-6"><label class="form-label" for="sewerageSearchTerms">Sewerage wording</label><textarea class="form-control" id="sewerageSearchTerms" rows="2" placeholder="Example: ADD.SEWERAGE RESIDENTIAL"></textarea></div>
+                        <div class="col-md-6"><label class="form-label" for="refuseSearchTerms">Refuse wording</label><textarea class="form-control" id="refuseSearchTerms" rows="2" placeholder="Example: WASTE REMOVAL"></textarea></div>
+                    </div>
+                    <h4 class="h6 mt-3">Tax-only wording</h4>
+                    <p class="small text-muted mb-2">Add alternative PDF descriptions for any tax item that is not being found.</p>
+                    <div class="row g-2" id="taxSearchTermsFields"></div>
+                    <button class="btn btn-outline-primary btn-sm mt-2" type="button" id="saveServicePdfProfileBtn">Save wording for this property</button>
+                    <span class="small ms-2" id="servicePdfProfileMsg" role="status"></span>
+                </details>
                 <button class="btn btn-primary" type="button" id="parseServicePdfBtn">Parse PDF</button>
                 <div id="servicePdfUploadMsg" class="alert mt-3 d-none" role="status"></div>
 
@@ -302,6 +317,13 @@
                     </div>
                 </div>
                 <button class="btn btn-success mt-3" type="button" id="saveServicesBtn">Add services and tax entries</button>
+                <div id="serviceAmountReview" class="alert alert-secondary mt-3 d-none" role="status"></div>
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" id="confirmUnusualServiceAmounts" />
+                    <label class="form-check-label" for="confirmUnusualServiceAmounts">
+                        I compared any warned amounts with the PDF and confirm they are correct.
+                    </label>
+                </div>
                 <div id="saveServicesMsg" class="alert mt-3 d-none"></div>
 
                 <div id="servicePdfError" class="alert alert-danger mt-3 d-none"></div>
@@ -325,7 +347,7 @@
                     <ul class="mb-3">
                         <li>Date: <strong id="sewerageDate">-</strong></li>
                         <li>Code: <strong id="sewerageCode">-</strong></li>
-                        <li>Amount incl VAT: <strong id="sewerageAmount">-</strong></li>
+                        <li>Charge amount (excl VAT): <strong id="sewerageAmount">-</strong></li>
                     </ul>
 
                     <h3 class="h6">Refuse</h3>
@@ -508,11 +530,34 @@
             const switchPropertySelect = document.getElementById('propertySwitchSelect');
             const switchPropertyBtn = document.getElementById('switchPropertyBtn');
             const parseServicePdfBtn = document.getElementById('parseServicePdfBtn');
+            const addServicesModal = document.getElementById('addServicesModal');
+            const electricitySearchTerms = document.getElementById('electricitySearchTerms');
+            const waterSearchTerms = document.getElementById('waterSearchTerms');
+            const sewerageSearchTerms = document.getElementById('sewerageSearchTerms');
+            const refuseSearchTerms = document.getElementById('refuseSearchTerms');
+            const saveServicePdfProfileBtn = document.getElementById('saveServicePdfProfileBtn');
+            const servicePdfProfileMsg = document.getElementById('servicePdfProfileMsg');
+            const taxSearchTermsFields = document.getElementById('taxSearchTermsFields');
+            const taxSearchTermDefinitions = [
+                ['basic_electricity', 'Basic electricity'], ['basic_water', 'Basic water'], ['basic_sewerage', 'Basic sewerage'],
+                ['property_rates_residential', 'Property Rates Residential'], ['property_rates_rebate', 'Property rates rebate'],
+                ['property_rates_residential_rebate', 'Property Rates Residential rebate'], ['levy', 'Levy'], ['csos', 'CSOS'],
+                ['hoa', 'HOA'], ['security_levy', 'Security levy'], ['communal_electricity', 'Communal electricity'],
+                ['communal_water', 'Communal water'], ['electricity_demand_charge', 'Electricity demand charge'],
+                ['electricity_surcharge', 'Electricity surcharge'], ['electricity_basic_charge', 'Electricity basic charge']
+            ];
+            taxSearchTermsFields.innerHTML = taxSearchTermDefinitions.map(([key, label]) => `
+                <div class="col-md-6">
+                    <label class="form-label" for="taxSearch_${key}">${label} wording</label>
+                    <textarea class="form-control tax-search-term" id="taxSearch_${key}" data-tax-key="${key}" rows="2"></textarea>
+                </div>`).join('');
             const servicePdfFile = document.getElementById('servicePdfFile');
             const servicePdfPassword = document.getElementById('servicePdfPassword');
             const servicePdfError = document.getElementById('servicePdfError');
             const servicePdfUploadMsg = document.getElementById('servicePdfUploadMsg');
             const servicePdfResults = document.getElementById('servicePdfResults');
+            const serviceAmountReview = document.getElementById('serviceAmountReview');
+            const confirmUnusualServiceAmounts = document.getElementById('confirmUnusualServiceAmounts');
             const electricityOldReading = document.getElementById('electricityOldReading');
             const electricityNewReading = document.getElementById('electricityNewReading');
             const electricityLeviedAmount = document.getElementById('electricityLeviedAmount');
@@ -803,6 +848,8 @@
                     formData.append('pdfPassword', servicePdfPassword.value);
                 }
 
+                if (confirmUnusualServiceAmounts) confirmUnusualServiceAmounts.checked = false;
+
                 const response = await fetch('/Home/ParseServicePdf', {
                     method: 'POST',
                     body: formData
@@ -848,6 +895,31 @@
 
                 servicePdfRawText.textContent = payload.rawTextPreview || '';
 
+                if (serviceAmountReview) {
+                    const reviews = payload.reviews || [];
+                    const hasWarnings = reviews.some(review => review.requiresConfirmation);
+                    serviceAmountReview.className = `alert ${hasWarnings ? 'alert-warning' : 'alert-success'} mt-3`;
+                    const heading = hasWarnings
+                        ? '<strong>Stop and check the warned values before saving.</strong>'
+                        : '<strong>Amounts passed the property history check.</strong>';
+                    serviceAmountReview.innerHTML = heading;
+                    reviews.forEach(review => {
+                        const card = document.createElement('div');
+                        card.className = `border rounded p-2 mt-2 ${review.requiresConfirmation ? 'border-warning bg-warning-subtle' : 'border-success'}`;
+                        const title = document.createElement('strong');
+                        title.textContent = `${review.requiresConfirmation ? '⚠ ' : '✓ '}${review.label}: ${money(review.amount)}`;
+                        const explanation = document.createElement('div');
+                        explanation.className = 'small';
+                        explanation.textContent = review.explanation;
+                        const evidence = document.createElement('code');
+                        evidence.className = 'd-block mt-1 text-wrap';
+                        evidence.textContent = `PDF evidence: ${review.sourceText}`;
+                        card.append(title, explanation, evidence);
+                        serviceAmountReview.appendChild(card);
+                    });
+                    serviceAmountReview.classList.remove('d-none');
+                }
+
                 electricityAmountInput.value = payload.electricity.leviedAmount ?? '';
                 waterAmountInput.value = payload.water.leviedAmount ?? '';
                 sewerageAmountInput.value = payload.sewerage.amountInclVat ?? '';
@@ -887,6 +959,55 @@
                 electricitySurchargeAmountInput.value = payload.electricitySurchargeAmount ?? '';
                 electricityBasicChargeAmountInput.value = payload.electricityBasicChargeAmount ?? '';
                 servicePdfResults?.classList.remove('d-none');
+            });
+
+            const applyServicePdfProfile = profile => {
+                electricitySearchTerms.value = profile?.electricitySearchTerms || '';
+                waterSearchTerms.value = profile?.waterSearchTerms || '';
+                sewerageSearchTerms.value = profile?.sewerageSearchTerms || '';
+                refuseSearchTerms.value = profile?.refuseSearchTerms || '';
+                document.querySelectorAll('.tax-search-term').forEach(input => {
+                    input.value = profile?.taxSearchTerms?.[input.dataset.taxKey] || '';
+                });
+            };
+
+            const loadServicePdfProfile = async () => {
+                if (!selectedPropertyId) return;
+                servicePdfProfileMsg.textContent = 'Loading...';
+                const response = await fetch(`/Home/ServicePdfProfile?propertyId=${encodeURIComponent(selectedPropertyId)}`);
+                if (!response.ok) {
+                    servicePdfProfileMsg.textContent = 'Could not load saved wording.';
+                    return;
+                }
+                applyServicePdfProfile(await response.json());
+                servicePdfProfileMsg.textContent = '';
+            };
+
+            addServicesModal?.addEventListener('show.bs.modal', loadServicePdfProfile);
+            saveServicePdfProfileBtn?.addEventListener('click', async () => {
+                if (!selectedPropertyId) return;
+                const taxSearchTerms = {};
+                document.querySelectorAll('.tax-search-term').forEach(input => {
+                    taxSearchTerms[input.dataset.taxKey] = input.value;
+                });
+                const response = await fetch('/Home/SaveServicePdfProfile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        propertyId: Number(selectedPropertyId),
+                        electricitySearchTerms: electricitySearchTerms.value,
+                        waterSearchTerms: waterSearchTerms.value,
+                        sewerageSearchTerms: sewerageSearchTerms.value,
+                        refuseSearchTerms: refuseSearchTerms.value,
+                        taxSearchTerms
+                    })
+                });
+                if (!response.ok) {
+                    servicePdfProfileMsg.textContent = 'Could not save wording.';
+                    return;
+                }
+                applyServicePdfProfile(await response.json());
+                servicePdfProfileMsg.textContent = 'Saved. Parse the PDF again to use it.';
             });
 
 
@@ -1274,7 +1395,8 @@
                     electricityDemandChargeAmount: electricityDemandChargeAmountInput.value ? Number(electricityDemandChargeAmountInput.value) : null,
                     electricitySurchargeAmount: electricitySurchargeAmountInput.value ? Number(electricitySurchargeAmountInput.value) : null,
                     electricityBasicChargeAmount: electricityBasicChargeAmountInput.value ? Number(electricityBasicChargeAmountInput.value) : null,
-                    notes: servicesNotesInput.value || ''
+                    notes: servicesNotesInput.value || '',
+                    confirmUnusualAmounts: Boolean(confirmUnusualServiceAmounts?.checked)
                 };
 
                 const response = await fetch('/Home/SaveServices', {

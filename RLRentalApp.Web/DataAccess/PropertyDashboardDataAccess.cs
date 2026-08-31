@@ -564,6 +564,73 @@ public class PropertyDashboardDataAccess : IPropertyDashboardDataAccess
         return inserted;
     }
 
+    public async Task<List<PreviousServiceAmountDataModel>> LoadLatestServiceAmountsAsync(int propertyId)
+    {
+        var connection = _authDbContext.Database.GetDbConnection();
+        await EnsureConnectionOpenAsync(connection);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = @"
+            SELECT DISTINCT ON (st.name) st.name, sc.amount
+            FROM service_charge sc
+            INNER JOIN service_type st ON st.id = sc.service_type_id
+            INNER JOIN lease l ON l.id = sc.lease_id
+            WHERE l.property_id = @propertyId
+            ORDER BY st.name, sc.billing_period DESC, sc.id DESC;";
+        AddParameter(cmd, "@propertyId", propertyId);
+
+        var result = new List<PreviousServiceAmountDataModel>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            result.Add(new PreviousServiceAmountDataModel
+            {
+                ServiceTypeName = reader.GetString(0),
+                Amount = reader.GetDecimal(1)
+            });
+        }
+        return result;
+    }
+
+    public async Task<Dictionary<string, string>> LoadServicePdfSearchTermsAsync(int propertyId)
+    {
+        var connection = _authDbContext.Database.GetDbConnection();
+        await EnsureConnectionOpenAsync(connection);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = @"
+            SELECT service_key, search_terms
+            FROM property_service_pdf_profile
+            WHERE property_id = @propertyId;";
+        AddParameter(cmd, "@propertyId", propertyId);
+
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            result[reader.GetString(0)] = reader.GetString(1);
+        }
+        return result;
+    }
+
+    public async Task SaveServicePdfSearchTermsAsync(int propertyId, Dictionary<string, string> searchTerms)
+    {
+        var connection = _authDbContext.Database.GetDbConnection();
+        await EnsureConnectionOpenAsync(connection);
+        foreach (var entry in searchTerms)
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO property_service_pdf_profile (property_id, service_key, search_terms, updated_at)
+                VALUES (@propertyId, @serviceKey, @searchTerms, NOW())
+                ON CONFLICT (property_id, service_key) DO UPDATE
+                SET search_terms = EXCLUDED.search_terms,
+                    updated_at = NOW();";
+            AddParameter(cmd, "@propertyId", propertyId);
+            AddParameter(cmd, "@serviceKey", entry.Key);
+            AddParameter(cmd, "@searchTerms", entry.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
 
     public async Task<int> InsertPropertyTaxEntriesAsync(List<PropertyTaxEntryInsertDataModel> entries)
     {

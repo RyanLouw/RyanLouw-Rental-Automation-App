@@ -125,6 +125,29 @@ public class ServicePdfParseResultVm
     public decimal? ElectricitySurchargeAmount { get; set; }
     public decimal? ElectricityBasicChargeAmount { get; set; }
     public string RawTextPreview { get; set; } = string.Empty;
+    public List<ServiceAmountReviewVm> Reviews { get; set; } = [];
+    public ServicePdfProfileVm Profile { get; set; } = new();
+}
+
+public class ServicePdfProfileVm
+{
+    public int PropertyId { get; set; }
+    public string ElectricitySearchTerms { get; set; } = string.Empty;
+    public string WaterSearchTerms { get; set; } = string.Empty;
+    public string SewerageSearchTerms { get; set; } = string.Empty;
+    public string RefuseSearchTerms { get; set; } = string.Empty;
+    public Dictionary<string, string> TaxSearchTerms { get; set; } = [];
+}
+
+public class ServiceAmountReviewVm
+{
+    public string Field { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public decimal? PreviousAmount { get; set; }
+    public bool RequiresConfirmation { get; set; }
+    public string Explanation { get; set; } = string.Empty;
+    public string SourceText { get; set; } = string.Empty;
 }
 
 public class ElectricityParseVm
@@ -183,6 +206,7 @@ public class SaveServicesRequestVm
     public decimal? ElectricitySurchargeAmount { get; set; }
     public decimal? ElectricityBasicChargeAmount { get; set; }
     public string Notes { get; set; } = string.Empty;
+    public bool ConfirmUnusualAmounts { get; set; }
 }
 
 public class SaveServicesResultVm

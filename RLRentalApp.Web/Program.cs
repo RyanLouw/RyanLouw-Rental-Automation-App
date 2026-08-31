@@ -14,6 +14,13 @@ using RLRentalApp.Web.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+// Add the standard external providers again so deployment settings keep the normal
+// ASP.NET Core precedence over the optional local JSON file added above.
+builder.Configuration.AddEnvironmentVariables();
+if (args.Length > 0)
+{
+    builder.Configuration.AddCommandLine(args);
+}
 
 QuestPDF.Settings.License = LicenseType.Community;
 

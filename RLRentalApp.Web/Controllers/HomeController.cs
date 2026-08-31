@@ -114,7 +114,7 @@ public class HomeController : Controller
     [HttpPost]
     public async Task<IActionResult> ParseServicePdf(IFormFile? pdfFile, string? pdfPassword, int propertyId)
     {
-        var result = await _propertyDashboardManager.ParseServicePdfAsync(pdfFile, pdfPassword);
+        var result = await _propertyDashboardManager.ParseServicePdfAsync(pdfFile, propertyId, pdfPassword);
 
         if (!result.Success)
         {
@@ -141,6 +141,20 @@ public class HomeController : Controller
         }
 
         return Json(result);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ServicePdfProfile(int propertyId)
+    {
+        if (propertyId <= 0) return BadRequest();
+        return Json(await _propertyDashboardManager.GetServicePdfProfileAsync(propertyId));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> SaveServicePdfProfile([FromBody] ServicePdfProfileVm profile)
+    {
+        if (profile.PropertyId <= 0) return BadRequest();
+        return Json(await _propertyDashboardManager.SaveServicePdfProfileAsync(profile));
     }
 
 

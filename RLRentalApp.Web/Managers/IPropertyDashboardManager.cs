@@ -10,7 +10,9 @@ public interface IPropertyDashboardManager
     Task<PropertyStatementVm?> GetPropertyStatementAsync(int propertyId, DateTime? statementMonth = null);
     Task<PropertyStatementPdfVm?> GeneratePropertyStatementPdfAsync(int propertyId, DateTime? statementMonth = null);
     Task<UpdateStatementEntryResultVm> UpdateStatementEntryAsync(UpdateStatementEntryRequestVm request);
-    Task<ServicePdfParseResultVm> ParseServicePdfAsync(IFormFile? file, string? password = null);
+    Task<ServicePdfParseResultVm> ParseServicePdfAsync(IFormFile? file, int propertyId, string? password = null);
+    Task<ServicePdfProfileVm> GetServicePdfProfileAsync(int propertyId);
+    Task<ServicePdfProfileVm> SaveServicePdfProfileAsync(ServicePdfProfileVm profile);
     Task<SaveServicesResultVm> SaveServicesAsync(SaveServicesRequestVm request);
     Task<SaveRentResultVm> SaveRentAsync(SaveRentRequestVm request);
     Task<PaymentPdfParseResultVm> ParsePaymentPdfAsync(IFormFile? file, string? descriptionContains);

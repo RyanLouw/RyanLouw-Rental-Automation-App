@@ -191,6 +191,31 @@ public class PropertyDashboardManagerTests
         Assert.NotEmpty(emailService.LastAttachmentBytes!);
     }
 
+    [Fact]
+    public async Task SendTenantEmailAsync_ReturnsHelpfulError_WhenTenantEmailIsInvalid()
+    {
+        var dataAccess = new FakePropertyDashboardDataAccess
+        {
+            ActiveLease = new ActiveLeaseDataModel
+            {
+                LeaseId = 1,
+                TenantId = 2,
+                TenantName = "Tenant",
+                TenantEmail = "tenant@example.com;other@example.com",
+                StartDate = DateTime.UtcNow
+            }
+        };
+        var emailService = new FakeEmailService();
+        var sut = new PropertyDashboardManager(dataAccess, emailService);
+
+        var result = await sut.SendTenantEmailAsync(new SendTenantEmailRequestVm { PropertyId = 5 });
+
+        Assert.False(result.Success);
+        Assert.Contains("tenant email address", result.Message);
+        Assert.Contains("one address only", result.Message);
+        Assert.Equal(0, emailService.SendCount);
+    }
+
 
 
     [Fact]
@@ -332,6 +357,80 @@ public class PropertyDashboardManagerTests
         Assert.Equal(9000m, payment.Amount);
     }
 
+    [Fact]
+    public async Task SaveServicesAsync_RequiresConfirmationForAmountFarOutsidePropertyHistory()
+    {
+        var dataAccess = new FakePropertyDashboardDataAccess
+        {
+            PreviousServiceAmounts =
+            [
+                new PreviousServiceAmountDataModel { ServiceTypeName = "Electricity", Amount = 500m }
+            ]
+        };
+        var sut = new PropertyDashboardManager(dataAccess, new FakeEmailService());
+
+        var result = await sut.SaveServicesAsync(new SaveServicesRequestVm
+        {
+            PropertyId = 7,
+            BillingPeriod = new DateTime(2026, 8, 1),
+            ElectricityAmount = 5000m
+        });
+
+        Assert.False(result.Success);
+        Assert.Contains("Review and confirm", result.Message);
+        Assert.Contains("Electricity", result.Message);
+    }
+
+    [Fact]
+    public void ParseSewerage_SelectsAdditionalChargeAndExcludesBasicChargeAndClosingBalance()
+    {
+        const string statementText = "ACCOUNT DETAILS DATECODEDESCRIPTIONUNITSTARIFFAMOUNT EXCLVATVAT AMNTAMOUNT INCL VAT " +
+            "31/07/2026000400BAS.SEWERAGE : AREA 0139.00020.8900000020.893.1324.02" +
+            "31/07/2026000402ADD.SEWERAGE RESIDENTIAL1.000450.40000000 450.4067.56517.96" +
+            "120+ DAYS90 DAYS60 DAYS30 DAYSCURRENTCLOSING BALANCE0.000.000.000.001,042.481,042.48";
+        var parseMethod = typeof(PropertyDashboardManager).GetMethod("ParseSewerage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+
+        Assert.NotNull(parseMethod);
+        var parsed = Assert.IsType<SewerageParseVm>(parseMethod!.Invoke(null, [statementText, null]));
+
+        Assert.Equal("31/07/2026", parsed.Date);
+        Assert.Equal("000402", parsed.Code);
+        Assert.Equal(450.40m, parsed.AmountInclVat);
+        Assert.NotEqual(1042.48m, parsed.AmountInclVat);
+    }
+
+    [Fact]
+    public void ParseSewerage_UsesPropertySpecificSearchTerm()
+    {
+        const string statementText = "ACCOUNT DETAILS 31/07/2026000402WASTE WATER FEE1.000450.40000000 450.4067.56517.96120+ DAYS";
+        var parseMethod = typeof(PropertyDashboardManager).GetMethod("ParseSewerage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+
+        var parsed = Assert.IsType<SewerageParseVm>(parseMethod!.Invoke(null, [statementText, "WASTE WATER FEE"]));
+
+        Assert.Equal(450.40m, parsed.AmountInclVat);
+    }
+
+    [Fact]
+    public async Task SaveServicePdfProfileAsync_SavesTaxSearchTermsForProperty()
+    {
+        var dataAccess = new FakePropertyDashboardDataAccess();
+        var sut = new PropertyDashboardManager(dataAccess, new FakeEmailService());
+
+        var saved = await sut.SaveServicePdfProfileAsync(new ServicePdfProfileVm
+        {
+            PropertyId = 12,
+            TaxSearchTerms = new Dictionary<string, string>
+            {
+                ["basic_electricity"] = "  FIXED POWER FEE  ",
+                ["property_rates_rebate"] = "RATES DISCOUNT"
+            }
+        });
+
+        Assert.Equal("FIXED POWER FEE", saved.TaxSearchTerms["basic_electricity"]);
+        Assert.Equal("RATES DISCOUNT", dataAccess.ServicePdfSearchTerms["property_rates_rebate"]);
+        Assert.True(dataAccess.ServicePdfSearchTerms.ContainsKey("electricity_basic_charge"));
+    }
+
 
     [Fact]
     public void ParseMeterReadingByType_StillParsesOriginalMeterReadingsSection()
@@ -399,6 +498,8 @@ public class PropertyDashboardManagerTests
         public Dictionary<DateTime, List<StatementEntryDataModel>> MonthEntriesByMonth { get; } = new();
         public List<DateTime> RequestedStatementMonths { get; } = new();
         public List<LatePaymentChargeDataModel> LatePaymentCharges { get; set; } = [];
+        public List<PreviousServiceAmountDataModel> PreviousServiceAmounts { get; set; } = [];
+        public Dictionary<string, string> ServicePdfSearchTerms { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public int ApplyLatePaymentChargesCallCount { get; private set; }
 
         public Task<List<PropertyOptionVm>> LoadPropertiesAsync() => Task.FromResult(new List<PropertyOptionVm>());
@@ -419,6 +520,13 @@ public class PropertyDashboardManagerTests
 
         public Task<UpdateStatementEntryResultVm> UpdateStatementEntryAsync(int leaseId, long statementEntryId, DateTime entryDate, decimal amount, string description) => throw new NotImplementedException();
         public Task<int> InsertServiceChargesAsync(int leaseId, List<ServiceChargeInsertDataModel> charges) => throw new NotImplementedException();
+        public Task<List<PreviousServiceAmountDataModel>> LoadLatestServiceAmountsAsync(int propertyId) => Task.FromResult(PreviousServiceAmounts);
+        public Task<Dictionary<string, string>> LoadServicePdfSearchTermsAsync(int propertyId) => Task.FromResult(ServicePdfSearchTerms);
+        public Task SaveServicePdfSearchTermsAsync(int propertyId, Dictionary<string, string> searchTerms)
+        {
+            ServicePdfSearchTerms = new Dictionary<string, string>(searchTerms, StringComparer.OrdinalIgnoreCase);
+            return Task.CompletedTask;
+        }
         public Task<int> InsertPropertyTaxEntriesAsync(List<PropertyTaxEntryInsertDataModel> entries) => Task.FromResult(entries.Count);
         public Task<int> UpsertRentRateAsync(int leaseId, DateTime effectiveFrom, decimal amount, string notes) => throw new NotImplementedException();
         public Task<bool> PaymentExistsAsync(int leaseId, DateTime paidOn, decimal amount) => Task.FromResult(false);
