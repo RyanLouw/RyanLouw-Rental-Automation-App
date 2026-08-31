@@ -23,6 +23,9 @@ public class GmailEmailService : IEmailService
     {
         ValidateOptions();
 
+        var recipient = ParseEmailAddress(toEmail, "recipient email address");
+        var sender = ParseEmailAddress(_options.FromEmail, "GmailSmtp:FromEmail");
+
         using var client = new SmtpClient(_options.Host, _options.Port)
         {
             EnableSsl = _options.EnableSsl,
@@ -33,13 +36,13 @@ public class GmailEmailService : IEmailService
 
         using var message = new MailMessage
         {
-            From = new MailAddress(_options.FromEmail, _options.FromDisplayName),
+            From = new MailAddress(sender.Address, _options.FromDisplayName?.Trim()),
             Subject = subject,
             Body = body,
             IsBodyHtml = false
         };
 
-        message.To.Add(toEmail);
+        message.To.Add(recipient);
 
         if (attachmentBytes is not null && attachmentBytes.Length > 0)
         {
@@ -62,6 +65,19 @@ public class GmailEmailService : IEmailService
                 "and keep GmailSmtp:FromEmail the same as GmailSmtp:Username unless Send As is configured in Gmail.",
                 ex);
         }
+    }
+
+    private static MailAddress ParseEmailAddress(string? value, string settingName)
+    {
+        var trimmedValue = value?.Trim();
+        if (!MailAddress.TryCreate(trimmedValue, out var address)
+            || !string.Equals(address.Address, trimmedValue, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"The {settingName} is invalid. Enter one email address only, for example name@example.com.");
+        }
+
+        return address;
     }
 
     private void ValidateOptions()

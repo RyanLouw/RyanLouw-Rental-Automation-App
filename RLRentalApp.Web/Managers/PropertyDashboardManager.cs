@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Linq;
+using System.Net.Mail;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Core;
 
@@ -538,6 +539,18 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             return new SendTenantEmailResultVm { Success = false, Message = "The active tenant does not have an email address saved.", RecipientEmail = string.Empty };
         }
 
+        var recipientEmail = activeLease.TenantEmail.Trim();
+        if (!MailAddress.TryCreate(recipientEmail, out var recipientAddress)
+            || !string.Equals(recipientAddress.Address, recipientEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SendTenantEmailResultVm
+            {
+                Success = false,
+                RecipientEmail = recipientEmail,
+                Message = $"The tenant email address '{recipientEmail}' is invalid. Update it in Admin and enter one address only, for example name@example.com."
+            };
+        }
+
         var statement = await GetPropertyStatementAsync(request.PropertyId, request.StatementMonth);
         var statementPdf = await GeneratePropertyStatementPdfAsync(request.PropertyId, request.StatementMonth);
 
@@ -546,7 +559,7 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             return new SendTenantEmailResultVm
             {
                 Success = false,
-                RecipientEmail = activeLease.TenantEmail.Trim(),
+                RecipientEmail = recipientEmail,
                 Message = "Could not build the statement for this property."
             };
         }
@@ -557,7 +570,7 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         try
         {
             await _emailService.SendEmailAsync(
-                activeLease.TenantEmail.Trim(),
+                recipientEmail,
                 subject,
                 body,
                 statementPdf.PdfBytes,
@@ -567,8 +580,8 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             return new SendTenantEmailResultVm
             {
                 Success = true,
-                RecipientEmail = activeLease.TenantEmail.Trim(),
-                Message = $"Statement email sent to {activeLease.TenantEmail.Trim()}."
+                RecipientEmail = recipientEmail,
+                Message = $"Statement email sent to {recipientEmail}."
             };
         }
         catch (Exception ex)
@@ -576,7 +589,7 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             return new SendTenantEmailResultVm
             {
                 Success = false,
-                RecipientEmail = activeLease.TenantEmail.Trim(),
+                RecipientEmail = recipientEmail,
                 Message = $"Failed to send email: {ex.Message}"
             };
         }

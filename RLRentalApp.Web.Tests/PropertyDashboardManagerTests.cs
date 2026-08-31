@@ -191,6 +191,31 @@ public class PropertyDashboardManagerTests
         Assert.NotEmpty(emailService.LastAttachmentBytes!);
     }
 
+    [Fact]
+    public async Task SendTenantEmailAsync_ReturnsHelpfulError_WhenTenantEmailIsInvalid()
+    {
+        var dataAccess = new FakePropertyDashboardDataAccess
+        {
+            ActiveLease = new ActiveLeaseDataModel
+            {
+                LeaseId = 1,
+                TenantId = 2,
+                TenantName = "Tenant",
+                TenantEmail = "tenant@example.com;other@example.com",
+                StartDate = DateTime.UtcNow
+            }
+        };
+        var emailService = new FakeEmailService();
+        var sut = new PropertyDashboardManager(dataAccess, emailService);
+
+        var result = await sut.SendTenantEmailAsync(new SendTenantEmailRequestVm { PropertyId = 5 });
+
+        Assert.False(result.Success);
+        Assert.Contains("tenant email address", result.Message);
+        Assert.Contains("one address only", result.Message);
+        Assert.Equal(0, emailService.SendCount);
+    }
+
 
 
     [Fact]
