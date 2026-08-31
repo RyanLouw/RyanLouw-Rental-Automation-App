@@ -126,6 +126,16 @@ public class ServicePdfParseResultVm
     public decimal? ElectricityBasicChargeAmount { get; set; }
     public string RawTextPreview { get; set; } = string.Empty;
     public List<ServiceAmountReviewVm> Reviews { get; set; } = [];
+    public ServicePdfProfileVm Profile { get; set; } = new();
+}
+
+public class ServicePdfProfileVm
+{
+    public int PropertyId { get; set; }
+    public string ElectricitySearchTerms { get; set; } = string.Empty;
+    public string WaterSearchTerms { get; set; } = string.Empty;
+    public string SewerageSearchTerms { get; set; } = string.Empty;
+    public string RefuseSearchTerms { get; set; } = string.Empty;
 }
 
 public class ServiceAmountReviewVm

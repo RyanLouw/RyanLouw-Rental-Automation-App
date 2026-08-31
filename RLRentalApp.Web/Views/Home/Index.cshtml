@@ -200,6 +200,18 @@
                     <input class="form-control" type="password" id="servicePdfPassword" autocomplete="off" placeholder="Leave blank unless the PDF asks for a password" />
                     <div class="form-text">Some water/electricity PDFs are protected. Enter that PDF password here before parsing.</div>
                 </div>
+                <details class="mb-3" id="servicePdfProfileSection">
+                    <summary class="fw-semibold">PDF wording for this property</summary>
+                    <p class="small text-muted mt-2 mb-2">If a value is not found, copy the exact description from the PDF here. Enter one alternative phrase per line. The built-in wording will still be used.</p>
+                    <div class="row g-2">
+                        <div class="col-md-6"><label class="form-label" for="electricitySearchTerms">Electricity wording</label><textarea class="form-control" id="electricitySearchTerms" rows="2" placeholder="Example: ELEKTRISITEIT"></textarea></div>
+                        <div class="col-md-6"><label class="form-label" for="waterSearchTerms">Water wording</label><textarea class="form-control" id="waterSearchTerms" rows="2" placeholder="Example: WATER CONSUMPTION"></textarea></div>
+                        <div class="col-md-6"><label class="form-label" for="sewerageSearchTerms">Sewerage wording</label><textarea class="form-control" id="sewerageSearchTerms" rows="2" placeholder="Example: ADD.SEWERAGE RESIDENTIAL"></textarea></div>
+                        <div class="col-md-6"><label class="form-label" for="refuseSearchTerms">Refuse wording</label><textarea class="form-control" id="refuseSearchTerms" rows="2" placeholder="Example: WASTE REMOVAL"></textarea></div>
+                    </div>
+                    <button class="btn btn-outline-primary btn-sm mt-2" type="button" id="saveServicePdfProfileBtn">Save wording for this property</button>
+                    <span class="small ms-2" id="servicePdfProfileMsg" role="status"></span>
+                </details>
                 <button class="btn btn-primary" type="button" id="parseServicePdfBtn">Parse PDF</button>
                 <div id="servicePdfUploadMsg" class="alert mt-3 d-none" role="status"></div>
 
@@ -515,6 +527,13 @@
             const switchPropertySelect = document.getElementById('propertySwitchSelect');
             const switchPropertyBtn = document.getElementById('switchPropertyBtn');
             const parseServicePdfBtn = document.getElementById('parseServicePdfBtn');
+            const addServicesModal = document.getElementById('addServicesModal');
+            const electricitySearchTerms = document.getElementById('electricitySearchTerms');
+            const waterSearchTerms = document.getElementById('waterSearchTerms');
+            const sewerageSearchTerms = document.getElementById('sewerageSearchTerms');
+            const refuseSearchTerms = document.getElementById('refuseSearchTerms');
+            const saveServicePdfProfileBtn = document.getElementById('saveServicePdfProfileBtn');
+            const servicePdfProfileMsg = document.getElementById('servicePdfProfileMsg');
             const servicePdfFile = document.getElementById('servicePdfFile');
             const servicePdfPassword = document.getElementById('servicePdfPassword');
             const servicePdfError = document.getElementById('servicePdfError');
@@ -923,6 +942,47 @@
                 electricitySurchargeAmountInput.value = payload.electricitySurchargeAmount ?? '';
                 electricityBasicChargeAmountInput.value = payload.electricityBasicChargeAmount ?? '';
                 servicePdfResults?.classList.remove('d-none');
+            });
+
+            const applyServicePdfProfile = profile => {
+                electricitySearchTerms.value = profile?.electricitySearchTerms || '';
+                waterSearchTerms.value = profile?.waterSearchTerms || '';
+                sewerageSearchTerms.value = profile?.sewerageSearchTerms || '';
+                refuseSearchTerms.value = profile?.refuseSearchTerms || '';
+            };
+
+            const loadServicePdfProfile = async () => {
+                if (!selectedPropertyId) return;
+                servicePdfProfileMsg.textContent = 'Loading...';
+                const response = await fetch(`/Home/ServicePdfProfile?propertyId=${encodeURIComponent(selectedPropertyId)}`);
+                if (!response.ok) {
+                    servicePdfProfileMsg.textContent = 'Could not load saved wording.';
+                    return;
+                }
+                applyServicePdfProfile(await response.json());
+                servicePdfProfileMsg.textContent = '';
+            };
+
+            addServicesModal?.addEventListener('show.bs.modal', loadServicePdfProfile);
+            saveServicePdfProfileBtn?.addEventListener('click', async () => {
+                if (!selectedPropertyId) return;
+                const response = await fetch('/Home/SaveServicePdfProfile', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        propertyId: Number(selectedPropertyId),
+                        electricitySearchTerms: electricitySearchTerms.value,
+                        waterSearchTerms: waterSearchTerms.value,
+                        sewerageSearchTerms: sewerageSearchTerms.value,
+                        refuseSearchTerms: refuseSearchTerms.value
+                    })
+                });
+                if (!response.ok) {
+                    servicePdfProfileMsg.textContent = 'Could not save wording.';
+                    return;
+                }
+                applyServicePdfProfile(await response.json());
+                servicePdfProfileMsg.textContent = 'Saved. Parse the PDF again to use it.';
             });
 
 

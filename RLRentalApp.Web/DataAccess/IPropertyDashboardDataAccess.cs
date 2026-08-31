@@ -16,6 +16,8 @@ public interface IPropertyDashboardDataAccess
     Task<UpdateStatementEntryResultVm> UpdateStatementEntryAsync(int leaseId, long statementEntryId, DateTime entryDate, decimal amount, string description);
     Task<int> InsertServiceChargesAsync(int leaseId, List<ServiceChargeInsertDataModel> charges);
     Task<List<PreviousServiceAmountDataModel>> LoadLatestServiceAmountsAsync(int propertyId);
+    Task<Dictionary<string, string>> LoadServicePdfSearchTermsAsync(int propertyId);
+    Task SaveServicePdfSearchTermsAsync(int propertyId, Dictionary<string, string> searchTerms);
     Task<int> InsertPropertyTaxEntriesAsync(List<PropertyTaxEntryInsertDataModel> entries);
     Task<int> UpsertRentRateAsync(int leaseId, DateTime effectiveFrom, decimal amount, string notes);
     Task<bool> PaymentExistsAsync(int leaseId, DateTime paidOn, decimal amount);

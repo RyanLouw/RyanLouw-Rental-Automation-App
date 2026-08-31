@@ -591,6 +591,46 @@ public class PropertyDashboardDataAccess : IPropertyDashboardDataAccess
         return result;
     }
 
+    public async Task<Dictionary<string, string>> LoadServicePdfSearchTermsAsync(int propertyId)
+    {
+        var connection = _authDbContext.Database.GetDbConnection();
+        await EnsureConnectionOpenAsync(connection);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = @"
+            SELECT service_key, search_terms
+            FROM property_service_pdf_profile
+            WHERE property_id = @propertyId;";
+        AddParameter(cmd, "@propertyId", propertyId);
+
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            result[reader.GetString(0)] = reader.GetString(1);
+        }
+        return result;
+    }
+
+    public async Task SaveServicePdfSearchTermsAsync(int propertyId, Dictionary<string, string> searchTerms)
+    {
+        var connection = _authDbContext.Database.GetDbConnection();
+        await EnsureConnectionOpenAsync(connection);
+        foreach (var entry in searchTerms)
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO property_service_pdf_profile (property_id, service_key, search_terms, updated_at)
+                VALUES (@propertyId, @serviceKey, @searchTerms, NOW())
+                ON CONFLICT (property_id, service_key) DO UPDATE
+                SET search_terms = EXCLUDED.search_terms,
+                    updated_at = NOW();";
+            AddParameter(cmd, "@propertyId", propertyId);
+            AddParameter(cmd, "@serviceKey", entry.Key);
+            AddParameter(cmd, "@searchTerms", entry.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
+    }
+
 
     public async Task<int> InsertPropertyTaxEntriesAsync(List<PropertyTaxEntryInsertDataModel> entries)
     {

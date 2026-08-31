@@ -950,10 +950,11 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             return new ServicePdfParseResultVm { Success = false, ErrorMessage = "Could not read text from the PDF." };
         }
 
-        var electricity = ParseElectricity(text);
-        var water = ParseWater(text);
-        var sewerage = ParseSewerage(text);
-        var refuse = ParseRefuse(text);
+        var profile = await GetServicePdfProfileAsync(propertyId);
+        var electricity = ParseElectricity(text, profile.ElectricitySearchTerms);
+        var water = ParseWater(text, profile.WaterSearchTerms);
+        var sewerage = ParseSewerage(text, profile.SewerageSearchTerms);
+        var refuse = ParseRefuse(text, profile.RefuseSearchTerms);
 
         var result = new ServicePdfParseResultVm
         {
@@ -962,18 +963,86 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             Water = water,
             Sewerage = sewerage,
             Refuse = refuse,
+            Profile = profile,
             RawTextPreview = text.Length > 4000 ? text[..4000] : text
         };
 
         PopulateTaxParseValues(result, text);
         var previousAmounts = await _dataAccess.LoadLatestServiceAmountsAsync(propertyId);
-        AddServiceReview(result, "electricityAmount", "Electricity", electricity.LeviedAmount, previousAmounts, text, "Electricity");
-        AddServiceReview(result, "waterAmount", "Water", water.LeviedAmount, previousAmounts, text, "Water");
-        AddServiceReview(result, "sewerageAmount", "Sewerage", sewerage.AmountInclVat, previousAmounts, text, "ADD.SEWERAGE", "Sanitation",
-            "Selected the amount excluding VAT from the ADD.SEWERAGE row. Basic sewerage and the account closing balance were excluded.");
-        AddServiceReview(result, "refuseAmount", "Refuse", refuse.AmountInclVat, previousAmounts, text, "Refuse");
+        AddServiceReview(result, "electricityAmount", "Electricity", electricity.LeviedAmount, previousAmounts, text,
+            FindMatchedSearchTerm(text, "Electricity", profile.ElectricitySearchTerms));
+        AddServiceReview(result, "waterAmount", "Water", water.LeviedAmount, previousAmounts, text,
+            FindMatchedSearchTerm(text, "Water", profile.WaterSearchTerms));
+        var sewerageLabel = FindMatchedSearchTerm(text, "ADD.SEWERAGE", profile.SewerageSearchTerms);
+        AddServiceReview(result, "sewerageAmount", "Sewerage", sewerage.AmountInclVat, previousAmounts, text, sewerageLabel, "Sanitation",
+            $"Selected the amount excluding VAT from the '{sewerageLabel}' row. Basic sewerage and the account closing balance were excluded.");
+        AddServiceReview(result, "refuseAmount", "Refuse", refuse.AmountInclVat, previousAmounts, text,
+            FindMatchedSearchTerm(text, "Refuse", profile.RefuseSearchTerms));
         return result;
     }
+
+    public async Task<ServicePdfProfileVm> GetServicePdfProfileAsync(int propertyId)
+    {
+        var terms = await _dataAccess.LoadServicePdfSearchTermsAsync(propertyId);
+        return new ServicePdfProfileVm
+        {
+            PropertyId = propertyId,
+            ElectricitySearchTerms = terms.GetValueOrDefault("electricity", string.Empty),
+            WaterSearchTerms = terms.GetValueOrDefault("water", string.Empty),
+            SewerageSearchTerms = terms.GetValueOrDefault("sewerage", string.Empty),
+            RefuseSearchTerms = terms.GetValueOrDefault("refuse", string.Empty)
+        };
+    }
+
+    public async Task<ServicePdfProfileVm> SaveServicePdfProfileAsync(ServicePdfProfileVm profile)
+    {
+        var normalized = new ServicePdfProfileVm
+        {
+            PropertyId = profile.PropertyId,
+            ElectricitySearchTerms = NormalizeSearchTerms(profile.ElectricitySearchTerms),
+            WaterSearchTerms = NormalizeSearchTerms(profile.WaterSearchTerms),
+            SewerageSearchTerms = NormalizeSearchTerms(profile.SewerageSearchTerms),
+            RefuseSearchTerms = NormalizeSearchTerms(profile.RefuseSearchTerms)
+        };
+        await _dataAccess.SaveServicePdfSearchTermsAsync(profile.PropertyId, new Dictionary<string, string>
+        {
+            ["electricity"] = normalized.ElectricitySearchTerms,
+            ["water"] = normalized.WaterSearchTerms,
+            ["sewerage"] = normalized.SewerageSearchTerms,
+            ["refuse"] = normalized.RefuseSearchTerms
+        });
+        return normalized;
+    }
+
+    private static string NormalizeSearchTerms(string? value)
+    {
+        var result = new List<string>();
+        var length = 0;
+        foreach (var term in SplitSearchTerms(value).Take(10))
+        {
+            var addedLength = term.Length + (result.Count > 0 ? 1 : 0);
+            if (length + addedLength > 500) break;
+            result.Add(term);
+            length += addedLength;
+        }
+        return string.Join("\n", result);
+    }
+
+    private static List<string> SplitSearchTerms(string? value) => (value ?? string.Empty)
+        .Split(['\r', '\n', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(term => term.Length is >= 2 and <= 80)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private static string BuildSearchPattern(string defaultPattern, string? customTerms)
+    {
+        var escapedTerms = SplitSearchTerms(customTerms).Select(Regex.Escape);
+        var alternatives = string.Join("|", new[] { defaultPattern }.Concat(escapedTerms).Select(term => $"(?:{term})"));
+        return $"(?:{alternatives})";
+    }
+
+    private static string FindMatchedSearchTerm(string text, string defaultTerm, string? customTerms) =>
+        SplitSearchTerms(customTerms).FirstOrDefault(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)) ?? defaultTerm;
 
     private static void AddServiceReview(ServicePdfParseResultVm result, string field, string label, decimal? amount,
         List<PreviousServiceAmountDataModel> previousAmounts, string text, string searchText, string? storedName = null,
@@ -1142,9 +1211,9 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             || message.Contains("decrypt", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static ElectricityParseVm ParseElectricity(string text)
+    private static ElectricityParseVm ParseElectricity(string text, string? customTerms = null)
     {
-        var meter = ParseMeterReadingByType(text, "ELECTRICITY");
+        var meter = ParseMeterReadingByType(text, BuildSearchPattern("ELECTRICITY", customTerms));
 
         return new ElectricityParseVm
         {
@@ -1154,9 +1223,9 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         };
     }
 
-    private static WaterParseVm ParseWater(string text)
+    private static WaterParseVm ParseWater(string text, string? customTerms = null)
     {
-        var meter = ParseMeterReadingByType(text, "WATER");
+        var meter = ParseMeterReadingByType(text, BuildSearchPattern("WATER", customTerms));
 
         return new WaterParseVm
         {
@@ -1167,9 +1236,9 @@ public class PropertyDashboardManager : IPropertyDashboardManager
     }
 
 
-    private static RefuseParseVm ParseRefuse(string text)
+    private static RefuseParseVm ParseRefuse(string text, string? customTerms = null)
     {
-        var refuse = ParseAccountChargeByKeyword(text, "REFUSE");
+        var refuse = ParseAccountChargeByKeyword(text, BuildSearchPattern("REFUSE", customTerms));
 
         return new RefuseParseVm
         {
@@ -1179,9 +1248,9 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         };
     }
 
-    private static SewerageParseVm ParseSewerage(string text)
+    private static SewerageParseVm ParseSewerage(string text, string? customTerms = null)
     {
-        var sewerage = ParseAdditionalSewerageCharge(text);
+        var sewerage = ParseAdditionalSewerageCharge(text, BuildSearchPattern(@"ADD\.?\s*SEWERAGE(?:\s+RESIDENTIAL)?", customTerms));
 
         return new SewerageParseVm
         {
@@ -1191,11 +1260,11 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         };
     }
 
-    private static AccountChargeResult ParseAdditionalSewerageCharge(string text)
+    private static AccountChargeResult ParseAdditionalSewerageCharge(string text, string labelPattern)
     {
         var accountSection = GetSection(text, "ACCOUNT DETAILS", "120+ DAYS");
         var row = Regex.Match(accountSection,
-            @"(?is)(\d{2}[\-/]\d{2}[\-/]\d{4})(\d{4,8})ADD\.?\s*SEWERAGE(?:\s+RESIDENTIAL)?\s*" +
+            $@"(?is)(\d{{2}}[\-/]\d{{2}}[\-/]\d{{4}})(\d{{4,8}})(?:{labelPattern})\s*" +
             @"-?\d+\.\d{3}\s*-?[\d,]+\.\d{8}\s*(-?[\d,]+\.\d{2})\s*(-?[\d,]+\.\d{2})\s*(-?[\d,]+\.\d{2})");
 
         if (row.Success)
@@ -1211,7 +1280,7 @@ public class PropertyDashboardManager : IPropertyDashboardManager
 
         // Keep support for labelled layouts, but never sum repeated keywords or nearby account totals.
         var labelled = Regex.Match(accountSection,
-            @"(?is)ADD\.?\s*SEWERAGE(?:\s+RESIDENTIAL)?[\s\S]{0,160}?AMOUNT\s+EXCL(?:UDING)?\s+VAT\s*[:\-]?\s*R?\s*(-?[\d,]+\.\d{2})");
+            $@"(?is)(?:{labelPattern})[\s\S]{{0,160}}?AMOUNT\s+EXCL(?:UDING)?\s+VAT\s*[:\-]?\s*R?\s*(-?[\d,]+\.\d{{2}})");
         return new AccountChargeResult
         {
             Amount = labelled.Success ? TryParseDecimal(labelled.Groups[1].Value) : null

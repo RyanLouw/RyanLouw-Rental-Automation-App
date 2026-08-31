@@ -366,12 +366,23 @@ public class PropertyDashboardManagerTests
         var parseMethod = typeof(PropertyDashboardManager).GetMethod("ParseSewerage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
         Assert.NotNull(parseMethod);
-        var parsed = Assert.IsType<SewerageParseVm>(parseMethod!.Invoke(null, [statementText]));
+        var parsed = Assert.IsType<SewerageParseVm>(parseMethod!.Invoke(null, [statementText, null]));
 
         Assert.Equal("31/07/2026", parsed.Date);
         Assert.Equal("000402", parsed.Code);
         Assert.Equal(450.40m, parsed.AmountInclVat);
         Assert.NotEqual(1042.48m, parsed.AmountInclVat);
+    }
+
+    [Fact]
+    public void ParseSewerage_UsesPropertySpecificSearchTerm()
+    {
+        const string statementText = "ACCOUNT DETAILS 31/07/2026000402WASTE WATER FEE1.000450.40000000 450.4067.56517.96120+ DAYS";
+        var parseMethod = typeof(PropertyDashboardManager).GetMethod("ParseSewerage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+
+        var parsed = Assert.IsType<SewerageParseVm>(parseMethod!.Invoke(null, [statementText, "WASTE WATER FEE"]));
+
+        Assert.Equal(450.40m, parsed.AmountInclVat);
     }
 
 
@@ -442,6 +453,7 @@ public class PropertyDashboardManagerTests
         public List<DateTime> RequestedStatementMonths { get; } = new();
         public List<LatePaymentChargeDataModel> LatePaymentCharges { get; set; } = [];
         public List<PreviousServiceAmountDataModel> PreviousServiceAmounts { get; set; } = [];
+        public Dictionary<string, string> ServicePdfSearchTerms { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public int ApplyLatePaymentChargesCallCount { get; private set; }
 
         public Task<List<PropertyOptionVm>> LoadPropertiesAsync() => Task.FromResult(new List<PropertyOptionVm>());
@@ -463,6 +475,12 @@ public class PropertyDashboardManagerTests
         public Task<UpdateStatementEntryResultVm> UpdateStatementEntryAsync(int leaseId, long statementEntryId, DateTime entryDate, decimal amount, string description) => throw new NotImplementedException();
         public Task<int> InsertServiceChargesAsync(int leaseId, List<ServiceChargeInsertDataModel> charges) => throw new NotImplementedException();
         public Task<List<PreviousServiceAmountDataModel>> LoadLatestServiceAmountsAsync(int propertyId) => Task.FromResult(PreviousServiceAmounts);
+        public Task<Dictionary<string, string>> LoadServicePdfSearchTermsAsync(int propertyId) => Task.FromResult(ServicePdfSearchTerms);
+        public Task SaveServicePdfSearchTermsAsync(int propertyId, Dictionary<string, string> searchTerms)
+        {
+            ServicePdfSearchTerms = new Dictionary<string, string>(searchTerms, StringComparer.OrdinalIgnoreCase);
+            return Task.CompletedTask;
+        }
         public Task<int> InsertPropertyTaxEntriesAsync(List<PropertyTaxEntryInsertDataModel> entries) => Task.FromResult(entries.Count);
         public Task<int> UpsertRentRateAsync(int leaseId, DateTime effectiveFrom, decimal amount, string notes) => throw new NotImplementedException();
         public Task<bool> PaymentExistsAsync(int leaseId, DateTime paidOn, decimal amount) => Task.FromResult(false);
