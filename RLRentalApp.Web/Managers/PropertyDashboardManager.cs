@@ -16,6 +16,13 @@ namespace RLRentalApp.Web.Managers;
 
 public class PropertyDashboardManager : IPropertyDashboardManager
 {
+    private static readonly string[] TaxPdfProfileKeys =
+    [
+        "basic_electricity", "basic_water", "basic_sewerage", "property_rates_residential",
+        "property_rates_rebate", "property_rates_residential_rebate", "levy", "csos", "hoa",
+        "security_levy", "communal_electricity", "communal_water", "electricity_demand_charge",
+        "electricity_surcharge", "electricity_basic_charge"
+    ];
     private readonly IPropertyDashboardDataAccess _dataAccess;
     private readonly IEmailService _emailService;
     private readonly IGoogleDriveStorageService? _googleDriveStorageService;
@@ -967,7 +974,7 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             RawTextPreview = text.Length > 4000 ? text[..4000] : text
         };
 
-        PopulateTaxParseValues(result, text);
+        PopulateTaxParseValues(result, text, profile);
         var previousAmounts = await _dataAccess.LoadLatestServiceAmountsAsync(propertyId);
         AddServiceReview(result, "electricityAmount", "Electricity", electricity.LeviedAmount, previousAmounts, text,
             FindMatchedSearchTerm(text, "Electricity", profile.ElectricitySearchTerms));
@@ -990,12 +997,14 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             ElectricitySearchTerms = terms.GetValueOrDefault("electricity", string.Empty),
             WaterSearchTerms = terms.GetValueOrDefault("water", string.Empty),
             SewerageSearchTerms = terms.GetValueOrDefault("sewerage", string.Empty),
-            RefuseSearchTerms = terms.GetValueOrDefault("refuse", string.Empty)
+            RefuseSearchTerms = terms.GetValueOrDefault("refuse", string.Empty),
+            TaxSearchTerms = TaxPdfProfileKeys.ToDictionary(key => key, key => terms.GetValueOrDefault(key, string.Empty))
         };
     }
 
     public async Task<ServicePdfProfileVm> SaveServicePdfProfileAsync(ServicePdfProfileVm profile)
     {
+        var suppliedTaxTerms = profile.TaxSearchTerms ?? [];
         var normalized = new ServicePdfProfileVm
         {
             PropertyId = profile.PropertyId,
@@ -1004,13 +1013,18 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             SewerageSearchTerms = NormalizeSearchTerms(profile.SewerageSearchTerms),
             RefuseSearchTerms = NormalizeSearchTerms(profile.RefuseSearchTerms)
         };
-        await _dataAccess.SaveServicePdfSearchTermsAsync(profile.PropertyId, new Dictionary<string, string>
+        normalized.TaxSearchTerms = TaxPdfProfileKeys.ToDictionary(
+            key => key,
+            key => NormalizeSearchTerms(suppliedTaxTerms.GetValueOrDefault(key, string.Empty)));
+        var valuesToSave = new Dictionary<string, string>
         {
             ["electricity"] = normalized.ElectricitySearchTerms,
             ["water"] = normalized.WaterSearchTerms,
             ["sewerage"] = normalized.SewerageSearchTerms,
             ["refuse"] = normalized.RefuseSearchTerms
-        });
+        };
+        foreach (var taxTerm in normalized.TaxSearchTerms) valuesToSave[taxTerm.Key] = taxTerm.Value;
+        await _dataAccess.SaveServicePdfSearchTermsAsync(profile.PropertyId, valuesToSave);
         return normalized;
     }
 
@@ -1043,6 +1057,9 @@ public class PropertyDashboardManager : IPropertyDashboardManager
 
     private static string FindMatchedSearchTerm(string text, string defaultTerm, string? customTerms) =>
         SplitSearchTerms(customTerms).FirstOrDefault(term => text.Contains(term, StringComparison.OrdinalIgnoreCase)) ?? defaultTerm;
+
+    private static string TaxSearchPattern(ServicePdfProfileVm profile, string key, string defaultPattern) =>
+        BuildSearchPattern(defaultPattern, profile.TaxSearchTerms?.GetValueOrDefault(key, string.Empty));
 
     private static void AddServiceReview(ServicePdfParseResultVm result, string field, string label, decimal? amount,
         List<PreviousServiceAmountDataModel> previousAmounts, string text, string searchText, string? storedName = null,
@@ -1128,14 +1145,14 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         AddTaxExpense(entries, propertyId, entryDate, "Electricity basic charge", request.ElectricityBasicChargeAmount, notes);
     }
 
-    private static void PopulateTaxParseValues(ServicePdfParseResultVm result, string text)
+    private static void PopulateTaxParseValues(ServicePdfParseResultVm result, string text, ServicePdfProfileVm profile)
     {
-        var basicElectricity = ParseTaxCharge(text, "BASIC\\s+ELECTRICITY|BASIC\\s+ELEC");
-        var basicWater = ParseTaxCharge(text, "BASIC\\s+WATER|WATER\\s+BASIC|WATER\\s+BASIC\\s+CHARGE");
-        var basicSewerage = ParseTaxCharge(text, "BAS\\.?\\s*SEWERAGE|BASIC\\s+SEWERAGE|SEWERAGE\\s+BASIC");
-        var propertyRatesResidentialRows = ParseTaxChargeValues(text, "Property\\s+Rates\\s+Residential(?!\\s+REBATE)");
-        var propertyRatesRebates = ParseTaxChargeValues(text, "PROPERTY\\s+RATES\\s+REBATE");
-        var propertyRatesResidentialRebateRows = ParseTaxChargeValues(text, "Property\\s+Rates\\s+Residential\\s+REBATE");
+        var basicElectricity = ParseTaxCharge(text, TaxSearchPattern(profile, "basic_electricity", "BASIC\\s+ELECTRICITY|BASIC\\s+ELEC"));
+        var basicWater = ParseTaxCharge(text, TaxSearchPattern(profile, "basic_water", "BASIC\\s+WATER|WATER\\s+BASIC|WATER\\s+BASIC\\s+CHARGE"));
+        var basicSewerage = ParseTaxCharge(text, TaxSearchPattern(profile, "basic_sewerage", "BAS\\.?\\s*SEWERAGE|BASIC\\s+SEWERAGE|SEWERAGE\\s+BASIC"));
+        var propertyRatesResidentialRows = ParseTaxChargeValues(text, TaxSearchPattern(profile, "property_rates_residential", "Property\\s+Rates\\s+Residential(?!\\s+REBATE)"));
+        var propertyRatesRebates = ParseTaxChargeValues(text, TaxSearchPattern(profile, "property_rates_rebate", "PROPERTY\\s+RATES\\s+REBATE"));
+        var propertyRatesResidentialRebateRows = ParseTaxChargeValues(text, TaxSearchPattern(profile, "property_rates_residential_rebate", "Property\\s+Rates\\s+Residential\\s+REBATE"));
 
         result.BasicElectricityAmount = basicElectricity.Amount;
         result.BasicWaterAmount = basicWater.Amount;
@@ -1144,24 +1161,27 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         result.PropertyRatesRebate1Amount = GetTaxValueOrNull(propertyRatesRebates, 0);
         result.PropertyRatesRebate2Amount = GetTaxValueOrNull(propertyRatesRebates, 1);
         result.PropertyRatesResidentialRebateAmount = GetTaxValueOrNull(propertyRatesResidentialRebateRows, 0);
-        result.LevyAmount = ParseBodyCorporateLineAmount(text, @"\bLevies\b|\bLevy\b", @"CSOS|HOA|Security")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"^(?!.*(CSOS|HOA|SECURITY)).*\bLEVY\b|MONTHLY\s+LEVY"), 0);
-        result.CsosAmount = ParseBodyCorporateLineAmount(text, @"CSOS")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"CSOS"), 0);
-        result.HoaAmount = ParseBodyCorporateLineAmount(text, @"\bHOA\b|HOME\s+OWNERS")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"\bHOA\b|HOME\s+OWNERS"), 0);
-        result.LevySecurityAmount = ParseBodyCorporateLineAmount(text, @"LEVY\s+SECURITY\s+LEVY|SECURITY\s+LEVY")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"LEVY\s+SECURITY\s+LEVY|SECURITY\s+LEVY"), 0);
-        result.CommunalElectricityAmount = ParseBodyCorporateLineAmount(text, @"COMMUNAL\s+ELECTRICITY")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"COMMUNAL\s+ELECTRICITY"), 0);
-        result.CommunalWaterAmount = ParseBodyCorporateLineAmount(text, @"COMMUNAL\s+WATER")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"COMMUNAL\s+WATER"), 0);
-        result.ElectricityDemandChargeAmount = ParseBodyCorporateLineAmount(text, @"ELECTRICITY\s+DEMAND\s+CHARGE|DEMAND\s+CHARGE")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"ELECTRICITY\s+DEMAND\s+CHARGE|DEMAND\s+CHARGE"), 0);
-        result.ElectricitySurchargeAmount = ParseBodyCorporateLineAmount(text, @"ELECTRICITY\s+SURCHARGE|SURCHARGE")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"ELECTRICITY\s+SURCHARGE|SURCHARGE"), 0);
-        result.ElectricityBasicChargeAmount = ParseBodyCorporateLineAmount(text, @"ELECTRICITY\s+BASIC\s+CHARGE|BASIC\s+ELECTRICITY\s+CHARGE")
-            ?? GetTaxValueOrNull(ParseTaxChargeValues(text, @"ELECTRICITY\s+BASIC\s+CHARGE|BASIC\s+ELECTRICITY\s+CHARGE"), 0);
+        SetBodyCorporateTaxValues(result, text, profile);
+    }
+
+    private static void SetBodyCorporateTaxValues(ServicePdfParseResultVm result, string text, ServicePdfProfileVm profile)
+    {
+        decimal? Parse(string key, string pattern, string? exclude = null)
+        {
+            var searchPattern = TaxSearchPattern(profile, key, pattern);
+            return ParseBodyCorporateLineAmount(text, searchPattern, exclude)
+                ?? GetTaxValueOrNull(ParseTaxChargeValues(text, searchPattern), 0);
+        }
+
+        result.LevyAmount = Parse("levy", @"\bLevies\b|\bLevy\b", @"CSOS|HOA|Security");
+        result.CsosAmount = Parse("csos", "CSOS");
+        result.HoaAmount = Parse("hoa", @"\bHOA\b|HOME\s+OWNERS");
+        result.LevySecurityAmount = Parse("security_levy", @"LEVY\s+SECURITY\s+LEVY|SECURITY\s+LEVY");
+        result.CommunalElectricityAmount = Parse("communal_electricity", @"COMMUNAL\s+ELECTRICITY");
+        result.CommunalWaterAmount = Parse("communal_water", @"COMMUNAL\s+WATER");
+        result.ElectricityDemandChargeAmount = Parse("electricity_demand_charge", @"ELECTRICITY\s+DEMAND\s+CHARGE|DEMAND\s+CHARGE");
+        result.ElectricitySurchargeAmount = Parse("electricity_surcharge", @"ELECTRICITY\s+SURCHARGE|SURCHARGE");
+        result.ElectricityBasicChargeAmount = Parse("electricity_basic_charge", @"ELECTRICITY\s+BASIC\s+CHARGE|BASIC\s+ELECTRICITY\s+CHARGE");
     }
 
     private static void AddTaxExpense(List<PropertyTaxEntryInsertDataModel> entries, int propertyId, DateTime entryDate, string description, decimal? amount, string notes)

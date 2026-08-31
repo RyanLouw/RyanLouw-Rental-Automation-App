@@ -209,6 +209,9 @@
                         <div class="col-md-6"><label class="form-label" for="sewerageSearchTerms">Sewerage wording</label><textarea class="form-control" id="sewerageSearchTerms" rows="2" placeholder="Example: ADD.SEWERAGE RESIDENTIAL"></textarea></div>
                         <div class="col-md-6"><label class="form-label" for="refuseSearchTerms">Refuse wording</label><textarea class="form-control" id="refuseSearchTerms" rows="2" placeholder="Example: WASTE REMOVAL"></textarea></div>
                     </div>
+                    <h4 class="h6 mt-3">Tax-only wording</h4>
+                    <p class="small text-muted mb-2">Add alternative PDF descriptions for any tax item that is not being found.</p>
+                    <div class="row g-2" id="taxSearchTermsFields"></div>
                     <button class="btn btn-outline-primary btn-sm mt-2" type="button" id="saveServicePdfProfileBtn">Save wording for this property</button>
                     <span class="small ms-2" id="servicePdfProfileMsg" role="status"></span>
                 </details>
@@ -534,6 +537,20 @@
             const refuseSearchTerms = document.getElementById('refuseSearchTerms');
             const saveServicePdfProfileBtn = document.getElementById('saveServicePdfProfileBtn');
             const servicePdfProfileMsg = document.getElementById('servicePdfProfileMsg');
+            const taxSearchTermsFields = document.getElementById('taxSearchTermsFields');
+            const taxSearchTermDefinitions = [
+                ['basic_electricity', 'Basic electricity'], ['basic_water', 'Basic water'], ['basic_sewerage', 'Basic sewerage'],
+                ['property_rates_residential', 'Property Rates Residential'], ['property_rates_rebate', 'Property rates rebate'],
+                ['property_rates_residential_rebate', 'Property Rates Residential rebate'], ['levy', 'Levy'], ['csos', 'CSOS'],
+                ['hoa', 'HOA'], ['security_levy', 'Security levy'], ['communal_electricity', 'Communal electricity'],
+                ['communal_water', 'Communal water'], ['electricity_demand_charge', 'Electricity demand charge'],
+                ['electricity_surcharge', 'Electricity surcharge'], ['electricity_basic_charge', 'Electricity basic charge']
+            ];
+            taxSearchTermsFields.innerHTML = taxSearchTermDefinitions.map(([key, label]) => `
+                <div class="col-md-6">
+                    <label class="form-label" for="taxSearch_${key}">${label} wording</label>
+                    <textarea class="form-control tax-search-term" id="taxSearch_${key}" data-tax-key="${key}" rows="2"></textarea>
+                </div>`).join('');
             const servicePdfFile = document.getElementById('servicePdfFile');
             const servicePdfPassword = document.getElementById('servicePdfPassword');
             const servicePdfError = document.getElementById('servicePdfError');
@@ -949,6 +966,9 @@
                 waterSearchTerms.value = profile?.waterSearchTerms || '';
                 sewerageSearchTerms.value = profile?.sewerageSearchTerms || '';
                 refuseSearchTerms.value = profile?.refuseSearchTerms || '';
+                document.querySelectorAll('.tax-search-term').forEach(input => {
+                    input.value = profile?.taxSearchTerms?.[input.dataset.taxKey] || '';
+                });
             };
 
             const loadServicePdfProfile = async () => {
@@ -966,6 +986,10 @@
             addServicesModal?.addEventListener('show.bs.modal', loadServicePdfProfile);
             saveServicePdfProfileBtn?.addEventListener('click', async () => {
                 if (!selectedPropertyId) return;
+                const taxSearchTerms = {};
+                document.querySelectorAll('.tax-search-term').forEach(input => {
+                    taxSearchTerms[input.dataset.taxKey] = input.value;
+                });
                 const response = await fetch('/Home/SaveServicePdfProfile', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -974,7 +998,8 @@
                         electricitySearchTerms: electricitySearchTerms.value,
                         waterSearchTerms: waterSearchTerms.value,
                         sewerageSearchTerms: sewerageSearchTerms.value,
-                        refuseSearchTerms: refuseSearchTerms.value
+                        refuseSearchTerms: refuseSearchTerms.value,
+                        taxSearchTerms
                     })
                 });
                 if (!response.ok) {

@@ -385,6 +385,27 @@ public class PropertyDashboardManagerTests
         Assert.Equal(450.40m, parsed.AmountInclVat);
     }
 
+    [Fact]
+    public async Task SaveServicePdfProfileAsync_SavesTaxSearchTermsForProperty()
+    {
+        var dataAccess = new FakePropertyDashboardDataAccess();
+        var sut = new PropertyDashboardManager(dataAccess, new FakeEmailService());
+
+        var saved = await sut.SaveServicePdfProfileAsync(new ServicePdfProfileVm
+        {
+            PropertyId = 12,
+            TaxSearchTerms = new Dictionary<string, string>
+            {
+                ["basic_electricity"] = "  FIXED POWER FEE  ",
+                ["property_rates_rebate"] = "RATES DISCOUNT"
+            }
+        });
+
+        Assert.Equal("FIXED POWER FEE", saved.TaxSearchTerms["basic_electricity"]);
+        Assert.Equal("RATES DISCOUNT", dataAccess.ServicePdfSearchTerms["property_rates_rebate"]);
+        Assert.True(dataAccess.ServicePdfSearchTerms.ContainsKey("electricity_basic_charge"));
+    }
+
 
     [Fact]
     public void ParseMeterReadingByType_StillParsesOriginalMeterReadingsSection()

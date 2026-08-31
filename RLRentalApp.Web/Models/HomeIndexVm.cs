@@ -136,6 +136,7 @@ public class ServicePdfProfileVm
     public string WaterSearchTerms { get; set; } = string.Empty;
     public string SewerageSearchTerms { get; set; } = string.Empty;
     public string RefuseSearchTerms { get; set; } = string.Empty;
+    public Dictionary<string, string> TaxSearchTerms { get; set; } = [];
 }
 
 public class ServiceAmountReviewVm
