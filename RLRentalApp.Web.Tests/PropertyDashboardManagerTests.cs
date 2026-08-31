@@ -356,6 +356,24 @@ public class PropertyDashboardManagerTests
         Assert.Contains("Electricity", result.Message);
     }
 
+    [Fact]
+    public void ParseSewerage_SelectsAdditionalChargeAndExcludesBasicChargeAndClosingBalance()
+    {
+        const string statementText = "ACCOUNT DETAILS DATECODEDESCRIPTIONUNITSTARIFFAMOUNT EXCLVATVAT AMNTAMOUNT INCL VAT " +
+            "31/07/2026000400BAS.SEWERAGE : AREA 0139.00020.8900000020.893.1324.02" +
+            "31/07/2026000402ADD.SEWERAGE RESIDENTIAL1.000450.40000000 450.4067.56517.96" +
+            "120+ DAYS90 DAYS60 DAYS30 DAYSCURRENTCLOSING BALANCE0.000.000.000.001,042.481,042.48";
+        var parseMethod = typeof(PropertyDashboardManager).GetMethod("ParseSewerage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+
+        Assert.NotNull(parseMethod);
+        var parsed = Assert.IsType<SewerageParseVm>(parseMethod!.Invoke(null, [statementText]));
+
+        Assert.Equal("31/07/2026", parsed.Date);
+        Assert.Equal("000402", parsed.Code);
+        Assert.Equal(450.40m, parsed.AmountInclVat);
+        Assert.NotEqual(1042.48m, parsed.AmountInclVat);
+    }
+
 
     [Fact]
     public void ParseMeterReadingByType_StillParsesOriginalMeterReadingsSection()

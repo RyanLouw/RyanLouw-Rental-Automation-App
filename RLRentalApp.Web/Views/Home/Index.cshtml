@@ -314,9 +314,6 @@
                 <div id="servicePdfError" class="alert alert-danger mt-3 d-none"></div>
 
                 <div id="servicePdfResults" class="mt-3 d-none">
-                    <h3 class="h6">Original PDF</h3>
-                    <p class="small text-muted">Use the evidence cards below to find and verify each selected value in the original document.</p>
-                    <iframe id="servicePdfPreview" title="Original services PDF" class="w-100 border rounded mb-3" style="height: 420px"></iframe>
                     <h3 class="h6">Electricity</h3>
                     <ul class="mb-3">
                         <li>Old reading: <strong id="electricityOldReading">-</strong></li>
@@ -335,7 +332,7 @@
                     <ul class="mb-3">
                         <li>Date: <strong id="sewerageDate">-</strong></li>
                         <li>Code: <strong id="sewerageCode">-</strong></li>
-                        <li>Amount incl VAT: <strong id="sewerageAmount">-</strong></li>
+                        <li>Charge amount (excl VAT): <strong id="sewerageAmount">-</strong></li>
                     </ul>
 
                     <h3 class="h6">Refuse</h3>
@@ -523,7 +520,6 @@
             const servicePdfError = document.getElementById('servicePdfError');
             const servicePdfUploadMsg = document.getElementById('servicePdfUploadMsg');
             const servicePdfResults = document.getElementById('servicePdfResults');
-            const servicePdfPreview = document.getElementById('servicePdfPreview');
             const serviceAmountReview = document.getElementById('serviceAmountReview');
             const confirmUnusualServiceAmounts = document.getElementById('confirmUnusualServiceAmounts');
             const electricityOldReading = document.getElementById('electricityOldReading');
@@ -816,7 +812,6 @@
                     formData.append('pdfPassword', servicePdfPassword.value);
                 }
 
-                if (servicePdfPreview) servicePdfPreview.src = URL.createObjectURL(file);
                 if (confirmUnusualServiceAmounts) confirmUnusualServiceAmounts.checked = false;
 
                 const response = await fetch('/Home/ParseServicePdf', {

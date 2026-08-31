@@ -969,22 +969,19 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         var previousAmounts = await _dataAccess.LoadLatestServiceAmountsAsync(propertyId);
         AddServiceReview(result, "electricityAmount", "Electricity", electricity.LeviedAmount, previousAmounts, text, "Electricity");
         AddServiceReview(result, "waterAmount", "Water", water.LeviedAmount, previousAmounts, text, "Water");
-        AddServiceReview(result, "sewerageAmount", "Sewerage", sewerage.AmountInclVat, previousAmounts, text, "Sewerage", "Sanitation", true);
-        AddServiceReview(result, "refuseAmount", "Refuse", refuse.AmountInclVat, previousAmounts, text, "Refuse", sumMatchingRows: true);
+        AddServiceReview(result, "sewerageAmount", "Sewerage", sewerage.AmountInclVat, previousAmounts, text, "ADD.SEWERAGE", "Sanitation",
+            "Selected the amount excluding VAT from the ADD.SEWERAGE row. Basic sewerage and the account closing balance were excluded.");
+        AddServiceReview(result, "refuseAmount", "Refuse", refuse.AmountInclVat, previousAmounts, text, "Refuse");
         return result;
     }
 
     private static void AddServiceReview(ServicePdfParseResultVm result, string field, string label, decimal? amount,
         List<PreviousServiceAmountDataModel> previousAmounts, string text, string searchText, string? storedName = null,
-        bool sumMatchingRows = false)
+        string calculationNote = "Selected one matching charge row; account totals and balances were excluded.")
     {
         if (!amount.HasValue) return;
         var previous = previousAmounts.FirstOrDefault(x => string.Equals(x.ServiceTypeName, storedName ?? label, StringComparison.OrdinalIgnoreCase))?.Amount;
         var unusual = IsUnusual(amount.Value, previous);
-        var matchingRows = sumMatchingRows ? Regex.Matches(text, Regex.Escape(searchText), RegexOptions.IgnoreCase).Count : 0;
-        var calculationNote = matchingRows > 1
-            ? $" The parser added {matchingRows} matching PDF rows to produce this total."
-            : " The parser selected one matching PDF amount; it did not calculate a sum.";
         var historyExplanation = previous.HasValue
             ? unusual
                 ? $"This is outside 50% to 150% of this property's previous {label.ToLowerInvariant()} amount ({previous:N2})."
@@ -997,7 +994,7 @@ public class PropertyDashboardManager : IPropertyDashboardManager
             Amount = amount.Value,
             PreviousAmount = previous,
             RequiresConfirmation = unusual,
-            Explanation = historyExplanation + calculationNote,
+            Explanation = $"{historyExplanation} {calculationNote}",
             SourceText = ExtractEvidence(text, searchText, amount.Value)
         });
     }
@@ -1184,13 +1181,40 @@ public class PropertyDashboardManager : IPropertyDashboardManager
 
     private static SewerageParseVm ParseSewerage(string text)
     {
-        var sewerage = ParseAccountChargeByKeyword(text, "ADD\\.?\\s*SEWERAGE|ADDITIONAL\\s+SEWERAGE|SEWERAGE\\s+RESIDENTIAL");
+        var sewerage = ParseAdditionalSewerageCharge(text);
 
         return new SewerageParseVm
         {
             Date = sewerage.Date,
             Code = sewerage.Code,
             AmountInclVat = sewerage.Amount
+        };
+    }
+
+    private static AccountChargeResult ParseAdditionalSewerageCharge(string text)
+    {
+        var accountSection = GetSection(text, "ACCOUNT DETAILS", "120+ DAYS");
+        var row = Regex.Match(accountSection,
+            @"(?is)(\d{2}[\-/]\d{2}[\-/]\d{4})(\d{4,8})ADD\.?\s*SEWERAGE(?:\s+RESIDENTIAL)?\s*" +
+            @"-?\d+\.\d{3}\s*-?[\d,]+\.\d{8}\s*(-?[\d,]+\.\d{2})\s*(-?[\d,]+\.\d{2})\s*(-?[\d,]+\.\d{2})");
+
+        if (row.Success)
+        {
+            return new AccountChargeResult
+            {
+                Date = row.Groups[1].Value,
+                Code = row.Groups[2].Value,
+                // Tenant sewerage is the charge before municipal VAT, not BASIC sewerage or TOTAL DUE.
+                Amount = TryParseDecimal(row.Groups[3].Value)
+            };
+        }
+
+        // Keep support for labelled layouts, but never sum repeated keywords or nearby account totals.
+        var labelled = Regex.Match(accountSection,
+            @"(?is)ADD\.?\s*SEWERAGE(?:\s+RESIDENTIAL)?[\s\S]{0,160}?AMOUNT\s+EXCL(?:UDING)?\s+VAT\s*[:\-]?\s*R?\s*(-?[\d,]+\.\d{2})");
+        return new AccountChargeResult
+        {
+            Amount = labelled.Success ? TryParseDecimal(labelled.Groups[1].Value) : null
         };
     }
 
