@@ -332,6 +332,30 @@ public class PropertyDashboardManagerTests
         Assert.Equal(9000m, payment.Amount);
     }
 
+    [Fact]
+    public async Task SaveServicesAsync_RequiresConfirmationForAmountFarOutsidePropertyHistory()
+    {
+        var dataAccess = new FakePropertyDashboardDataAccess
+        {
+            PreviousServiceAmounts =
+            [
+                new PreviousServiceAmountDataModel { ServiceTypeName = "Electricity", Amount = 500m }
+            ]
+        };
+        var sut = new PropertyDashboardManager(dataAccess, new FakeEmailService());
+
+        var result = await sut.SaveServicesAsync(new SaveServicesRequestVm
+        {
+            PropertyId = 7,
+            BillingPeriod = new DateTime(2026, 8, 1),
+            ElectricityAmount = 5000m
+        });
+
+        Assert.False(result.Success);
+        Assert.Contains("Review and confirm", result.Message);
+        Assert.Contains("Electricity", result.Message);
+    }
+
 
     [Fact]
     public void ParseMeterReadingByType_StillParsesOriginalMeterReadingsSection()
@@ -399,6 +423,7 @@ public class PropertyDashboardManagerTests
         public Dictionary<DateTime, List<StatementEntryDataModel>> MonthEntriesByMonth { get; } = new();
         public List<DateTime> RequestedStatementMonths { get; } = new();
         public List<LatePaymentChargeDataModel> LatePaymentCharges { get; set; } = [];
+        public List<PreviousServiceAmountDataModel> PreviousServiceAmounts { get; set; } = [];
         public int ApplyLatePaymentChargesCallCount { get; private set; }
 
         public Task<List<PropertyOptionVm>> LoadPropertiesAsync() => Task.FromResult(new List<PropertyOptionVm>());
@@ -419,6 +444,7 @@ public class PropertyDashboardManagerTests
 
         public Task<UpdateStatementEntryResultVm> UpdateStatementEntryAsync(int leaseId, long statementEntryId, DateTime entryDate, decimal amount, string description) => throw new NotImplementedException();
         public Task<int> InsertServiceChargesAsync(int leaseId, List<ServiceChargeInsertDataModel> charges) => throw new NotImplementedException();
+        public Task<List<PreviousServiceAmountDataModel>> LoadLatestServiceAmountsAsync(int propertyId) => Task.FromResult(PreviousServiceAmounts);
         public Task<int> InsertPropertyTaxEntriesAsync(List<PropertyTaxEntryInsertDataModel> entries) => Task.FromResult(entries.Count);
         public Task<int> UpsertRentRateAsync(int leaseId, DateTime effectiveFrom, decimal amount, string notes) => throw new NotImplementedException();
         public Task<bool> PaymentExistsAsync(int leaseId, DateTime paidOn, decimal amount) => Task.FromResult(false);

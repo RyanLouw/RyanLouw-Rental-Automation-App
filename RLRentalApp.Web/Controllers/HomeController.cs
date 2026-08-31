@@ -114,7 +114,7 @@ public class HomeController : Controller
     [HttpPost]
     public async Task<IActionResult> ParseServicePdf(IFormFile? pdfFile, string? pdfPassword, int propertyId)
     {
-        var result = await _propertyDashboardManager.ParseServicePdfAsync(pdfFile, pdfPassword);
+        var result = await _propertyDashboardManager.ParseServicePdfAsync(pdfFile, propertyId, pdfPassword);
 
         if (!result.Success)
         {

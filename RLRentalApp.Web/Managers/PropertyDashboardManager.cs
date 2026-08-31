@@ -456,6 +456,17 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         AddCharge(charges, "Sanitation", request.SewerageAmount, request.BillingPeriod, request.Notes);
         AddCharge(charges, "Refuse", request.RefuseAmount, request.BillingPeriod, request.Notes);
 
+        var previousAmounts = await _dataAccess.LoadLatestServiceAmountsAsync(request.PropertyId);
+        var unusual = FindUnusualServiceAmounts(charges, previousAmounts);
+        if (unusual.Count > 0 && !request.ConfirmUnusualAmounts)
+        {
+            return new SaveServicesResultVm
+            {
+                Success = false,
+                Message = $"Review and confirm the unusual amount(s) before saving: {string.Join(", ", unusual)}."
+            };
+        }
+
         var taxEntries = new List<PropertyTaxEntryInsertDataModel>();
         AddTaxEntries(taxEntries, request.PropertyId, request.BillingPeriod, request, request.Notes);
 
@@ -907,7 +918,7 @@ public class PropertyDashboardManager : IPropertyDashboardManager
     }
 
 
-    public async Task<ServicePdfParseResultVm> ParseServicePdfAsync(IFormFile? file, string? password = null)
+    public async Task<ServicePdfParseResultVm> ParseServicePdfAsync(IFormFile? file, int propertyId, string? password = null)
     {
         if (file is null || file.Length == 0)
         {
@@ -955,7 +966,62 @@ public class PropertyDashboardManager : IPropertyDashboardManager
         };
 
         PopulateTaxParseValues(result, text);
+        var previousAmounts = await _dataAccess.LoadLatestServiceAmountsAsync(propertyId);
+        AddServiceReview(result, "electricityAmount", "Electricity", electricity.LeviedAmount, previousAmounts, text, "Electricity");
+        AddServiceReview(result, "waterAmount", "Water", water.LeviedAmount, previousAmounts, text, "Water");
+        AddServiceReview(result, "sewerageAmount", "Sewerage", sewerage.AmountInclVat, previousAmounts, text, "Sewerage", "Sanitation", true);
+        AddServiceReview(result, "refuseAmount", "Refuse", refuse.AmountInclVat, previousAmounts, text, "Refuse", sumMatchingRows: true);
         return result;
+    }
+
+    private static void AddServiceReview(ServicePdfParseResultVm result, string field, string label, decimal? amount,
+        List<PreviousServiceAmountDataModel> previousAmounts, string text, string searchText, string? storedName = null,
+        bool sumMatchingRows = false)
+    {
+        if (!amount.HasValue) return;
+        var previous = previousAmounts.FirstOrDefault(x => string.Equals(x.ServiceTypeName, storedName ?? label, StringComparison.OrdinalIgnoreCase))?.Amount;
+        var unusual = IsUnusual(amount.Value, previous);
+        var matchingRows = sumMatchingRows ? Regex.Matches(text, Regex.Escape(searchText), RegexOptions.IgnoreCase).Count : 0;
+        var calculationNote = matchingRows > 1
+            ? $" The parser added {matchingRows} matching PDF rows to produce this total."
+            : " The parser selected one matching PDF amount; it did not calculate a sum.";
+        var historyExplanation = previous.HasValue
+            ? unusual
+                ? $"This is outside 50% to 150% of this property's previous {label.ToLowerInvariant()} amount ({previous:N2})."
+                : $"This is within 50% to 150% of this property's previous {label.ToLowerInvariant()} amount ({previous:N2})."
+            : "No earlier amount exists for this property, so this first value needs a careful visual check.";
+        result.Reviews.Add(new ServiceAmountReviewVm
+        {
+            Field = field,
+            Label = label,
+            Amount = amount.Value,
+            PreviousAmount = previous,
+            RequiresConfirmation = unusual,
+            Explanation = historyExplanation + calculationNote,
+            SourceText = ExtractEvidence(text, searchText, amount.Value)
+        });
+    }
+
+    private static List<string> FindUnusualServiceAmounts(List<ServiceChargeInsertDataModel> charges,
+        List<PreviousServiceAmountDataModel> previousAmounts) => charges
+        .Where(charge => IsUnusual(charge.Amount, previousAmounts.FirstOrDefault(x =>
+            string.Equals(x.ServiceTypeName, charge.ServiceTypeName, StringComparison.OrdinalIgnoreCase))?.Amount))
+        .Select(charge => $"{charge.ServiceTypeName} {charge.Amount:N2}")
+        .ToList();
+
+    private static bool IsUnusual(decimal amount, decimal? previous) =>
+        !previous.HasValue || previous.Value <= 0 || amount < previous.Value * 0.5m || amount > previous.Value * 1.5m;
+
+    private static string ExtractEvidence(string text, string label, decimal amount)
+    {
+        var labelIndex = text.IndexOf(label, StringComparison.OrdinalIgnoreCase);
+        var amountText = amount.ToString("0.00", CultureInfo.InvariantCulture);
+        var amountIndex = text.IndexOf(amountText, Math.Max(0, labelIndex), StringComparison.OrdinalIgnoreCase);
+        var center = amountIndex >= 0 ? amountIndex : labelIndex;
+        if (center < 0) return $"The parser selected {label} amount {amount:N2}; the matching source row was not isolated.";
+        var start = Math.Max(0, center - 100);
+        var length = Math.Min(text.Length - start, 240);
+        return Regex.Replace(text.Substring(start, length), @"\s+", " ").Trim();
     }
 
 

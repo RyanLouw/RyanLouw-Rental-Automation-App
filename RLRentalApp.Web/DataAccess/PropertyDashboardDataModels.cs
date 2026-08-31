@@ -28,6 +28,12 @@ public sealed class ServiceChargeInsertDataModel
     public string Notes { get; set; } = string.Empty;
 }
 
+public sealed class PreviousServiceAmountDataModel
+{
+    public string ServiceTypeName { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+}
+
 
 public sealed class PropertyTaxEntryInsertDataModel
 {

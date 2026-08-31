@@ -564,6 +564,33 @@ public class PropertyDashboardDataAccess : IPropertyDashboardDataAccess
         return inserted;
     }
 
+    public async Task<List<PreviousServiceAmountDataModel>> LoadLatestServiceAmountsAsync(int propertyId)
+    {
+        var connection = _authDbContext.Database.GetDbConnection();
+        await EnsureConnectionOpenAsync(connection);
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = @"
+            SELECT DISTINCT ON (st.name) st.name, sc.amount
+            FROM service_charge sc
+            INNER JOIN service_type st ON st.id = sc.service_type_id
+            INNER JOIN lease l ON l.id = sc.lease_id
+            WHERE l.property_id = @propertyId
+            ORDER BY st.name, sc.billing_period DESC, sc.id DESC;";
+        AddParameter(cmd, "@propertyId", propertyId);
+
+        var result = new List<PreviousServiceAmountDataModel>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            result.Add(new PreviousServiceAmountDataModel
+            {
+                ServiceTypeName = reader.GetString(0),
+                Amount = reader.GetDecimal(1)
+            });
+        }
+        return result;
+    }
+
 
     public async Task<int> InsertPropertyTaxEntriesAsync(List<PropertyTaxEntryInsertDataModel> entries)
     {

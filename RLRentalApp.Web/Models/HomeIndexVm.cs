@@ -125,6 +125,18 @@ public class ServicePdfParseResultVm
     public decimal? ElectricitySurchargeAmount { get; set; }
     public decimal? ElectricityBasicChargeAmount { get; set; }
     public string RawTextPreview { get; set; } = string.Empty;
+    public List<ServiceAmountReviewVm> Reviews { get; set; } = [];
+}
+
+public class ServiceAmountReviewVm
+{
+    public string Field { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public decimal? PreviousAmount { get; set; }
+    public bool RequiresConfirmation { get; set; }
+    public string Explanation { get; set; } = string.Empty;
+    public string SourceText { get; set; } = string.Empty;
 }
 
 public class ElectricityParseVm
@@ -183,6 +195,7 @@ public class SaveServicesRequestVm
     public decimal? ElectricitySurchargeAmount { get; set; }
     public decimal? ElectricityBasicChargeAmount { get; set; }
     public string Notes { get; set; } = string.Empty;
+    public bool ConfirmUnusualAmounts { get; set; }
 }
 
 public class SaveServicesResultVm
