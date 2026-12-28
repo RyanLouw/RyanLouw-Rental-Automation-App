@@ -7,19 +7,21 @@ namespace RLRentalApp.DataAccess.Repositories;
 
 public sealed class LedgerDataAccess(RentalDbContext db) : ILedgerDataAccess
 {
-    private IQueryable<LeaseDto> LeaseQuery() =>
+    private IQueryable<LeaseDto> LeaseQuery(int? leaseId = null) =>
         from lease in db.Leases.AsNoTracking()
         join tenant in db.Tenants.AsNoTracking() on lease.TenantId equals tenant.Id
         join property in db.Properties.AsNoTracking() on lease.PropertyId equals property.Id
+        where leaseId == null || lease.Id == leaseId
+        orderby property.Name, lease.StartDate, lease.Id
         select new LeaseDto(lease.Id, tenant.Id, tenant.FullName, property.Name,
             lease.StartDate, lease.EndDate, tenant.CurrentAmountOutstanding);
 
     public async Task<IReadOnlyList<LeaseDto>> GetLeasesAsync(CancellationToken ct) =>
-        await LeaseQuery().OrderBy(l => l.PropertyName).ThenBy(l => l.StartDate).ToListAsync(ct);
+        await LeaseQuery().ToListAsync(ct);
 
     public async Task<LeaseLedgerDto?> GetLeaseLedgerAsync(int leaseId, CancellationToken ct)
     {
-        var lease = await LeaseQuery().SingleOrDefaultAsync(l => l.Id == leaseId, ct);
+        var lease = await LeaseQuery(leaseId).SingleOrDefaultAsync(ct);
         if (lease is null) return null;
 
         var entries = await db.LedgerEntries.AsNoTracking().Where(e => e.LeaseId == leaseId)
