@@ -24,7 +24,9 @@ public sealed class InvariantDecimalModelBinderTests
         Assert.Equal(",", culture.NumberFormat.NumberDecimalSeparator);
         var context = Context(input, typeof(decimal), culture);
         await new InvariantDecimalModelBinder().BindModelAsync(context);
-        Assert.True(context.ModelState.IsValid);
+        // A binder-only test runs before MVC object validation, so entries are still Unvalidated.
+        Assert.Equal(0, context.ModelState.ErrorCount);
+        Assert.True(context.Result.IsModelSet);
         Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), Assert.IsType<decimal>(context.Result.Model));
     }
 
@@ -39,7 +41,7 @@ public sealed class InvariantDecimalModelBinderTests
     {
         var context = Context(input, typeof(decimal), CultureInfo.GetCultureInfo("af-ZA"));
         await new InvariantDecimalModelBinder().BindModelAsync(context);
-        Assert.False(context.ModelState.IsValid);
+        Assert.True(context.ModelState.ErrorCount > 0);
         Assert.False(context.Result.IsModelSet);
     }
 
@@ -48,7 +50,8 @@ public sealed class InvariantDecimalModelBinderTests
     {
         var context = Context("", typeof(decimal?), CultureInfo.GetCultureInfo("af-ZA"));
         await new InvariantDecimalModelBinder().BindModelAsync(context);
-        Assert.True(context.ModelState.IsValid);
+        // A binder-only test runs before MVC object validation, so entries are still Unvalidated.
+        Assert.Equal(0, context.ModelState.ErrorCount);
         Assert.True(context.Result.IsModelSet);
         Assert.Null(context.Result.Model);
     }
