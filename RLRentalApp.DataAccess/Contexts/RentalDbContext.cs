@@ -11,9 +11,18 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
     internal DbSet<LeaseEntity> Leases => Set<LeaseEntity>();
     internal DbSet<LedgerEntryEntity> LedgerEntries => Set<LedgerEntryEntity>();
     internal DbSet<RentRateEntity> RentRates => Set<RentRateEntity>();
+    internal DbSet<BillingSettingsEntity> BillingSettings => Set<BillingSettingsEntity>();
 
     protected override void OnModelCreating(ModelBuilder m)
     {
+        m.Entity<BillingSettingsEntity>(e =>
+        {
+            e.ToTable("v2_billing_settings"); e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.DueDay).HasColumnName("due_day");
+            e.Property(x => x.AnnualInterestRate).HasColumnName("annual_interest_rate").HasPrecision(10, 6);
+            e.Property(x => x.LatePaymentFee).HasColumnName("late_payment_fee").HasPrecision(12, 2);
+        });
         m.Entity<PropertyEntity>(e =>
         {
             e.ToTable("property"); e.HasKey(x => x.Id);

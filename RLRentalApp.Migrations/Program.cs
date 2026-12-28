@@ -32,6 +32,7 @@ internal static class DemoDatabase
         await db.OpenAsync();
         await using var tx = await db.BeginTransactionAsync();
         await RunAsync(db, tx, "CREATE TABLE IF NOT EXISTS v2_demo_bootstrap (id integer PRIMARY KEY);");
+        await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2Settings.sql")));
         await using var marker = new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM v2_demo_bootstrap WHERE id = 1);", db, tx);
         if ((bool)(await marker.ExecuteScalarAsync())!)
         {

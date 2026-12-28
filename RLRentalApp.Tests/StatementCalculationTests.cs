@@ -57,4 +57,10 @@ public sealed class StatementCalculationTests
         Assert.Single(statement.Rows.Where(r => r.Description == "Rent"));
         Assert.False(statement.Rows.Last().IsProjected);
     }
+    [Fact]
+    public void CustomDueDayIsUsedForNextStatement()
+    {
+        var statement = _service.Build(Data(), Month, true, dueDay: 7);
+        Assert.Equal(new DateOnly(2027, 1, 7), statement.DueDate);
+    }
 }

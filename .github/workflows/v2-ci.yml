@@ -2,6 +2,7 @@ name: V2 build and unit tests
 on:
   push:
     branches: [v2-rewrite]
+  workflow_dispatch:
   pull_request:
     branches: [v2-rewrite]
 permissions:

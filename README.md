@@ -37,7 +37,7 @@ To restart with fresh demo data, explicitly remove the local Aspire PostgreSQL v
 - Full ledger by lease with tenant name, dates, transaction IDs, amounts and running balances.
 - Monthly draft statement: carry forward previous posted rent, display the processing month's non-rent entries and preview next month's rent only if appropriate for the lease.
 - Download a clearly labelled draft PDF.
-- Daily simple-interest preview split at actual payment dates through month-end; round total once.
+- Daily simple-interest preview split at actual payment dates through month-end; round total once. Billing defaults are read from a dedicated V2 demo settings table (4th, 23%, R200).
 - Local Identity login and Aspire-provisioned demo data.
 - CI build/test workflow with no production deployment.
 
@@ -47,7 +47,7 @@ To restart with fresh demo data, explicitly remove the local Aspire PostgreSQL v
 - Selected legacy SQL schema scripts are reused only to create the demo schema. Test/demo data reset scripts were excluded. Existing production migration history must not be replayed.
 - The first slice reads legacy `statement_sdt` as the ledger and `tenant.current_amount_outstanding` as the historic opening balance, as V1 did. Reconcile those balances against real issued statements (including tenants with multiple leases) before production rollout.
 - The displayed statement is a preview: projected rent is **not** posted, and PDFs are drafts. Interest is quoted only, never posted or included silently in the PDF. No emails are sent.
-- The interest preview uses the posted net balance on the 4th, excluding future postings, and positive payments after the 4th. Fee eligibility, prior periods/credits, interest-on-interest policy, and audit-backed posting must be settled before enabling charges. 365-day simple interest is inherited from V1.
+- The interest preview uses the posted net balance on the configurable due day (initially the 4th), excluding future postings, and positive payments after the 4th. Fee eligibility, prior periods/credits, interest-on-interest policy, and audit-backed posting must be settled before enabling charges. 365-day simple interest is inherited from V1.
 - No production deployment workflow is included in this branch. A planned production migration, rollback, .NET runtime upgrade, authorisation and reconciliation are required before merging/deploying.
 - Confirm QuestPDF licence eligibility before commercial production use.
 
@@ -57,6 +57,6 @@ To restart with fresh demo data, explicitly remove the local Aspire PostgreSQL v
 2. Durable draft/issued statements and monthly rent posting; preserve issued copies.
 3. Bank transaction import, duplicate-safe reconciliation and multiple payment-reference aliases.
 4. Configurable PDF extraction templates and provider/property overrides.
-5. Configurable late fees, interest policies and approved ledger posting with audit and non-duplicating accrual.
+5. Settings editor, late-fee and interest policies and approved ledger posting with audit and non-duplicating accrual.
 6. Configurable central sender, email logs, test send, retry and manual approval; Google Drive.
 7. Property/tenant management, dashboard, tax reports and full production compatibility testing.

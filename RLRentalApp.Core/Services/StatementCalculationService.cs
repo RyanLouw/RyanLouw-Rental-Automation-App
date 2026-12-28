@@ -4,8 +4,9 @@ namespace RLRentalApp.Core.Services;
 
 public sealed class StatementCalculationService(LedgerCalculationService ledger)
 {
-    public StatementDto Build(LeaseLedgerDto data, DateOnly month, bool includeNextRent)
+    public StatementDto Build(LeaseLedgerDto data, DateOnly month, bool includeNextRent, int dueDay = 4)
     {
+        if (dueDay is < 1 or > 28) throw new ArgumentOutOfRangeException(nameof(dueDay));
         var start = new DateOnly(month.Year, month.Month, 1);
         var next = start.AddMonths(1);
         var end = next.AddDays(-1);
@@ -49,6 +50,6 @@ public sealed class StatementCalculationService(LedgerCalculationService ledger)
         if (data.Lease.EndDate is { } leaseEnd && leaseEnd >= next && leaseEnd < following.AddDays(-1))
             warnings.Add("Lease ends partway through next month; review whether rent needs adjusting.");
 
-        return new(data.Lease, start, end, next.AddDays(3), opening, rows, balance, warnings);
+        return new(data.Lease, start, end, next.AddDays(dueDay - 1), opening, rows, balance, warnings);
     }
 }

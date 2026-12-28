@@ -4,7 +4,7 @@ namespace RLRentalApp.Core.Models.ViewModels;
 
 public sealed record LedgerVm(IReadOnlyList<LeaseDto> Leases, LeaseDto? SelectedLease,
     decimal OpeningBalance, IReadOnlyList<StatementRowDto> Rows, decimal ClosingBalance);
-public sealed record StatementVm(StatementDto Statement, InterestQuoteDto Interest, bool IncludeNextRent);
+public sealed record StatementVm(StatementDto Statement, InterestQuoteDto Interest, BillingSettingsDto Settings, bool IncludeNextRent);
 public sealed class LoginVm
 {
     public string Email { get; set; } = "";

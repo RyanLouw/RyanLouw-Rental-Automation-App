@@ -39,7 +39,7 @@
 </section>
 <section class="card table-wrap">
   <h2>Interest preview</h2>
-  <p>23% annual simple interest on the posted net balance at the 4th, reduced by subsequent payments through month-end. Not posted or included in the statement.</p>
+  <p>@Model.Settings.AnnualInterestRate.ToString("P2", culture) annual simple interest on the posted net balance at day @Model.Settings.DueDay, reduced by subsequent payments through month-end. Not posted or included in the statement.</p>
   <table>
     <thead><tr><th>From</th><th>To</th><th class="num">Days</th><th class="num">Overdue (R)</th><th class="num">Interest (R)</th></tr></thead>
     <tbody>
@@ -50,5 +50,5 @@
     </tbody>
   </table>
   <div class="total"><span>Suggested interest (rounded after summing)</span><strong>R @Money(Model.Interest.Total)</strong></div>
-  <p class="muted">Preview only. Fee eligibility, prior interest adjustments and approval/posting are not enabled in this build.</p>
+  <p class="muted">Configured late fee: R @Money(Model.Settings.LatePaymentFee). Preview only. Fee eligibility, prior interest adjustments and approval/posting are not enabled in this build.</p>
 </section>
