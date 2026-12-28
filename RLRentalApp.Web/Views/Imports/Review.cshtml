@@ -12,11 +12,14 @@
 <div class="table-wrap"><table class="import-table"><thead><tr><th>Save</th><th>Date</th><th>Description / reference</th><th>Type</th><th class="num">Amount (R)</th><th>Extracted source / check</th></tr></thead><tbody id="import-rows">
 @for(var i=0;i<f.Rows.Count;i++){
 var row=f.Rows[i];var candidate=d.Candidates.FirstOrDefault(c=>c.Key==row.Key);
+var amountField=$"Rows[{i}].Amount";
+var amountText=ViewData.ModelState.TryGetValue(amountField,out var attempted) && attempted.AttemptedValue is not null
+    ? attempted.AttemptedValue : row.Amount.ToString(CultureInfo.InvariantCulture);
 <tr><td><input type="hidden" name="Rows[@i].Key" value="@row.Key" /><input type="checkbox" name="Rows[@i].Selected" value="true" checked="@row.Selected" aria-label="Select row" /></td>
 <td><input type="date" name="Rows[@i].Date" value="@row.Date.ToString("yyyy-MM-dd")" aria-label="Date" required /></td>
 <td><input name="Rows[@i].Description" value="@row.Description" aria-label="Description" maxlength="200" /></td>
 <td><select name="Rows[@i].EntryType" aria-label="Type">@foreach(var type in types){<option selected="@(row.EntryType==type)">@type</option>}</select></td>
-<td><input type="number" name="Rows[@i].Amount" value="@row.Amount.ToString(CultureInfo.InvariantCulture)" min="0" step="0.01" aria-label="Amount" /></td>
+<td><input type="number" name="@amountField" value="@amountText" min="0" step="0.01" aria-label="Amount" /></td>
 <td class="source-line">@(candidate?.Hint??"Manual review row")<details><summary>Source text</summary>@candidate?.Raw</details></td></tr>
 }
 </tbody></table></div>

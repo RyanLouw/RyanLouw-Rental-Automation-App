@@ -215,13 +215,23 @@ def review_fields(review, types, reason):
 
 home=get(f"/?leaseId=1&month={month}").decode()
 assert all(x in home for x in ["capture-payment","capture-service","capture-rent","capture-tax"])
-bank=text_pdf([f"{month}-05 DEMO-ALOE 2000.00 Cr",f"{month}-06 DIFFERENT REF 1000.00 Cr"])
+bank=text_pdf([f"{month}-05 DEMO-ALOE 4500.00 Cr",f"{month}-06 DIFFERENT REF 16387.17 Cr"])
 review=upload("Payment",bank,home)
 assert "DIFFERENT REF" in review
 fields=review_fields(review,["Payment","Payment"],"Smoke PDF payments")
+bad_fields={**fields,"Rows[1].Amount":"16,387.17"}
+bad=post("/Imports/Confirm",review,bad_fields)
+assert "Enter a valid amount using a decimal point" in bad
 saved=post("/Imports/Confirm",review,fields)
 assert "Saved 2 reviewed payment row(s)" in saved
-assert "DIFFERENT REF" in get("/Admin/Ledger?leaseId=1").decode()
+from html import unescape
+import re
+ledger_page = get("/Admin/Ledger?leaseId=1").decode()
+ledger_json = re.search(r'<script id="ledger-data" type="application/json">(.*?)</script>', ledger_page, re.S)
+assert ledger_json, "Ledger data unavailable"
+imported = json.loads(unescape(ledger_json.group(1)))
+assert any(e.get("reference") == "DIFFERENT REF" and e["amount"] == -16387.17 for e in imported), "Decimal cents were changed during binding"
+assert any(e.get("reference") == "DEMO-ALOE" and e["amount"] == -4500 for e in imported), "Whole amount was changed during binding"
 assert get("/Imports/Download?id="+fields["DocumentId"])==bank
 again=post("/Imports/Confirm",review,fields)
 assert "already been imported" in again

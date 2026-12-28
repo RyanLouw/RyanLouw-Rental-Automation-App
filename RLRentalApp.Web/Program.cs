@@ -7,6 +7,7 @@ using RLRentalApp.Core.Services;
 using RLRentalApp.DataAccess;
 using RLRentalApp.ServiceDefaults;
 using RLRentalApp.Web.Services;
+using RLRentalApp.Web.ModelBinding;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
@@ -18,7 +19,11 @@ if (!builder.Environment.IsDevelopment() || !builder.Configuration.GetValue<bool
     throw new InvalidOperationException("This first V2 build is only enabled for the Aspire demo database.");
 
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.ValueCountLimit = 4096);
-builder.Services.AddControllersWithViews(o => o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
+builder.Services.AddControllersWithViews(o =>
+{
+    o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+    o.ModelBinderProviders.Insert(0, new InvariantDecimalModelBinderProvider());
+});
 builder.Services.AddRentalDataAccess(connection);
 builder.Services.ConfigureApplicationCookie(o =>
 {
