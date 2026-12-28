@@ -27,19 +27,64 @@
   <section class="card">
     <h2>Capture transactions</h2>
     <div class="action-group">
-      @foreach(var item in new[]{("Payment","+ Payment"),("Service","+ Service"),("Rent","+ Rent"),("Adjustment","+ Other fee")})
-      {<a class="button @(item.Item1=="Payment"||item.Item1=="Service"?"":"secondary")" asp-action="Capture" asp-route-leaseId="@lease.Id" asp-route-month="@month" asp-route-type="@item.Item1">@item.Item2</a>}
+      <button type="button" data-open-dialog="capture-payment">Payments</button>
+      <button type="button" data-open-dialog="capture-service">Services</button>
+      <button type="button" data-open-dialog="capture-rent">Rent</button>
+      @if(User.IsInRole("Admin")){<button type="button" data-open-dialog="capture-tax" class="secondary">Tax expenses</button>}
+      <button type="button" data-open-dialog="capture-other" class="secondary">Other fees</button>
     </div>
-    <p class="muted capture-note">Next month's rent is projected in the draft statement, not automatically posted. Only capture rent manually if it must be recorded.</p>
+    @foreach(var option in new[]{("Payment","Payments","Bank statement PDF","Capture a payment manually"),("Service","Services","Municipal / body corporate PDF","Capture a service manually"),("Tax","Tax expenses","Municipal / body corporate PDF","Open tax records")})
+    {
+      if(option.Item1=="Tax"&&!User.IsInRole("Admin")){continue;}
+      <dialog class="rental-dialog" id="capture-@option.Item1.ToLowerInvariant()">
+        <div class="dialog-heading"><div><h2>@option.Item2</h2><p>@lease.PropertyName · @Model.Month.ToString("MMMM yyyy")</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
+        <form asp-controller="Imports" asp-action="Preview" method="post" enctype="multipart/form-data" class="form-stack">
+          <input type="hidden" name="kind" value="@option.Item1" /><input type="hidden" name="propertyId" value="@lease.PropertyId" /><input type="hidden" name="leaseId" value="@lease.Id" /><input type="hidden" name="month" value="@month" />
+          <label>@option.Item3<input type="file" name="pdfFile" accept="application/pdf,.pdf" required /></label>
+          <label>Password (if protected)<input type="password" name="pdfPassword" autocomplete="off" /></label>
+          <p class="muted">The PDF is extracted for review. Only confirmed rows are saved.</p>
+          <button>Extract and review</button>
+        </form>
+        <hr />
+        @if(option.Item1=="Tax"){<a asp-controller="Tax" asp-action="Index" asp-route-propertyId="@lease.PropertyId" asp-route-from="@month" asp-route-to="@month">@option.Item4</a>}
+        else{
+          <details><summary>@option.Item4</summary>
+          <form asp-action="Capture" method="post" class="form-stack">
+            <input type="hidden" name="LeaseId" value="@lease.Id" /><input type="hidden" name="Month" value="@month" /><input type="hidden" name="EntryType" value="@option.Item1" />
+            <label>Date<input name="Date" type="date" value="@Model.Month.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")" required /></label>
+            <label>Description<input name="Description" value="@(option.Item1=="Payment"?"Payment received":"")" required maxlength="300" /></label>
+            <label>Amount (R)<input name="Amount" type="number" min="0.01" step="0.01" required /></label>
+            <label>Reference / note<input name="Reference" maxlength="200" /></label>
+            <label>Reason<input name="Reason" value="Manual monthly capture" required maxlength="500" /></label>
+            <button>Save @option.Item1.ToLowerInvariant()</button>
+          </form></details>
+        }
+      </dialog>
+    }
+    @{ var rent=Model.Statement.Statement.Rows.FirstOrDefault(r=>r.Description=="Rent"&&r.Date>=Model.Month.AddMonths(1)); var nextMonth=Model.Month.AddMonths(1); }
+    <dialog class="rental-dialog" id="capture-rent"><div class="dialog-heading"><div><h2>Rent · @nextMonth.ToString("MMMM yyyy")</h2><p>@lease.PropertyName — @lease.TenantName</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
+      @if(rent is {IsProjected:false}){<p class="notice">Rent has already been posted for the next month. Correct it in the historical ledger if necessary.</p>}
+      else if(rent is null){<p class="notice">No next-month rent is suggested for this contract. Services can still be captured.</p>}
+      else{
+        <form asp-action="Capture" method="post" class="form-stack">
+          <input type="hidden" name="LeaseId" value="@lease.Id" /><input type="hidden" name="Month" value="@month" /><input type="hidden" name="EntryType" value="Rent" /><input type="hidden" name="Description" value="Rent" /><input type="hidden" name="Date" value="@nextMonth.ToString("yyyy-MM-dd")" />
+          <label>Rent amount (R)<input name="Amount" type="number" min="0.01" step="0.01" value="@rent.Amount.ToString(CultureInfo.InvariantCulture)" required /></label><label>Reason<input name="Reason" value="Next month rent approved" required maxlength="500" /></label>
+          <p class="muted">Save to post rent. Close this popup without saving if rent is not required.</p><button>Post rent</button>
+        </form>}
+    </dialog>
+    <dialog class="rental-dialog" id="capture-other"><div class="dialog-heading"><h2>Other fees</h2><button type="button" class="secondary" data-close-dialog>Close</button></div><form asp-action="Capture" method="post" class="form-stack"><input type="hidden" name="LeaseId" value="@lease.Id" /><input type="hidden" name="Month" value="@month" /><label>Type<select name="EntryType"><option>Adjustment</option><option>Other</option><option>Credit</option></select></label><label>Date<input name="Date" type="date" value="@Model.Month.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")" required /></label><label>Description<input name="Description" required maxlength="300" /></label><label>Amount (R)<input name="Amount" type="number" step="0.01" required /></label><label>Reason<input name="Reason" required maxlength="500" /></label><button>Save fee</button></form></dialog>
+    <p class="muted capture-note">Next month's rent is suggested from the contract. Approve it in Rent or leave it unposted if not required.</p>
   </section>
   @foreach(var warning in Model.Statement.Statement.Warnings){<p class="notice">@warning</p>}
   @if(Model.Statement.Interest.Total>0){<p class="notice">Overdue balance: suggested interest R @Money(Model.Statement.Interest.Total). Review interest and the configured late fee in the statement preview.</p>}
   <section class="card table-wrap"><h2>Transactions this month</h2>
     @if(Model.MonthlyEntries.Count==0){<p class="muted">No transactions recorded for this month.</p>}
-    else{<table><thead><tr><th>Date</th><th>ID</th><th>Type</th><th>Description</th><th>Reference</th><th class="num">Amount (R)</th></tr></thead><tbody>
-    @foreach(var entry in Model.MonthlyEntries){<tr><td>@entry.Date.ToString("dd/MM/yyyy")</td><td>@entry.Id</td><td>@entry.EntryType</td><td>@entry.Description</td><td>@entry.Reference</td><td class="num @(entry.Amount<0?"credit":"")">@Money(entry.Amount)</td></tr>}
+    else{<table><thead><tr><th>Date</th><th>ID</th><th>Type</th><th>Description</th><th>Reference</th><th>Source</th><th class="num">Amount (R)</th></tr></thead><tbody>
+    @foreach(var entry in Model.MonthlyEntries){<tr><td>@entry.Date.ToString("dd/MM/yyyy")</td><td>@entry.Id</td><td>@entry.EntryType</td><td>@entry.Description</td><td>@entry.Reference</td><td>@if(entry.SourceFileId.HasValue&&User.IsInRole("Admin")){<a asp-controller="Imports" asp-action="Download" asp-route-id="@entry.SourceFileId">PDF</a>}</td><td class="num @(entry.Amount<0?"credit":"")">@Money(entry.Amount)</td></tr>}
     </tbody></table>}
     @if(User.IsInRole("Admin")){<p><a asp-area="Admin" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@lease.Id" asp-route-month="@month">Open full historical ledger</a></p>}
   </section>
 }
 else{<section class="card"><h2>No contract selected</h2><p>Create a property, tenant and contract in Administration to begin.</p></section>}
+
+<script src="~/js/rental-dialogs.js" asp-append-version="true" defer></script>

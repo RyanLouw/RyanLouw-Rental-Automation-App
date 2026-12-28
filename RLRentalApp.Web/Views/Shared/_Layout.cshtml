@@ -13,7 +13,7 @@
     @if (User.Identity?.IsAuthenticated == true)
     {
       <nav><a asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-      @if(User.IsInRole("Admin")){<a asp-area="Admin" asp-controller="Home" asp-action="Index">Administration</a>}
+      @if(User.IsInRole("Admin")){<a asp-area="" asp-controller="Tax" asp-action="Index">Tax records</a><a asp-area="Admin" asp-controller="Home" asp-action="Index">Administration</a>}
       <form asp-area="" asp-controller="Account" asp-action="Logout" method="post"><button class="secondary">Sign out</button></form></nav>
     }
   </header>

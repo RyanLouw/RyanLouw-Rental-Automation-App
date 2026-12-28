@@ -43,6 +43,21 @@ To restart with fresh demo data, explicitly remove the local Aspire PostgreSQL v
 - Local Identity login and Aspire-provisioned demo data.
 - CI build/unit-test workflow and a PostgreSQL demo smoke test (bootstrap twice, login, ledger, statement and PDF), with no production deployment. The smoke test does not start the Aspire dashboard itself.
 
+## PDF import and tax workflow
+
+The Home dashboard contains independent Payments, Services, Rent, Tax expenses and Other fees popups.
+Select the property/lease and processing month first. Payment and service uploads are scoped to the selected property and contract;
+tax imports are scoped to the property only, and can also be opened via the Tax records page for vacant or archived properties.
+PDF text extraction (including a password field for encrypted PDFs) suggests rows for manual confirmation. Unknown payment references remain visible;
+debit-marked bank rows are excluded and unmarked rows require verification. No extracted row is automatically posted. Service and owner expense suggestions are separate.
+The original PDF bytes, extracted text and candidate rows are stored in the **demo** database using additive columns on the existing source_file table.
+Only checked rows are posted, atomically with their audit and source links. Re-importing the same PDF row is blocked; overlapping but different PDFs can
+still contain duplicate transactions, so the review flags matching dates/amounts for checking. Tax entries remain in the existing property_tax_entry
+table (expenses negative, income/credits positive) and never affect a tenant statement. Download a date-filtered tax ledger PDF.
+Rent defaults from the agreement for the following month and is only posted on explicit approval. Already-posted rent is guarded against repeat posting.
+The line-based extraction is an initial parser, not a tested bank/vendor-specific template. Scanned PDFs require OCR (not yet implemented);
+real anonymized statements are needed to verify layouts and add configurable template rules. Google Drive/external storage is not connected in the V2 demo.
+
 ## Critical safety and compatibility notes
 
 - The existing database **is not modified**. Both bootstrap and V2 web are deliberately restricted to the named local demo database and Development environment.
@@ -55,10 +70,10 @@ To restart with fresh demo data, explicitly remove the local Aspire PostgreSQL v
 
 ## Next milestones
 
-1. Extend the manual transaction workflow to bank imports, source-aware reconciliation and final production migration checks.
+1. Verify PDF extraction with real anonymized bank, municipality and body corporate documents, and final production migration checks.
 2. Durable draft/issued statements and monthly rent posting; preserve issued copies.
-3. Bank transaction import, duplicate-safe reconciliation and multiple payment-reference aliases.
+3. Cross-document duplicate reconciliation and multiple saved payment-reference aliases.
 4. Configurable PDF extraction templates and provider/property overrides.
 5. Settings editor, late-fee and interest policies and approved ledger posting with audit and non-duplicating accrual.
 6. Configurable central sender, email logs, test send, retry and manual approval; Google Drive.
-7. Tax reports, user/role management UI and full production compatibility testing.
+7. Expanded tax report summaries and exports, user/role management UI and full production compatibility testing.

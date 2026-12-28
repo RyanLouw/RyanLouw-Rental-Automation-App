@@ -7,7 +7,7 @@ namespace RLRentalApp.Core.Managers;
 
 public sealed class LedgerEditorManager(ILedgerEditorDataAccess dataAccess, TimeProvider clock)
 {
-    public async Task<LedgerSaveResultDto> SaveAsync(LedgerEditRequest request, AuditActorDto actor, CancellationToken ct)
+    public async Task<LedgerSaveResultDto> SaveAsync(LedgerEditRequest request, AuditActorDto actor, CancellationToken ct, bool requireUniqueRentMonth = false)
     {
         var reason = request.Reason?.Trim() ?? "";
         if (request.LeaseId <= 0 || reason.Length is < 1 or > 500)
@@ -25,7 +25,7 @@ public sealed class LedgerEditorManager(ILedgerEditorDataAccess dataAccess, Time
             if (change is null) return new(false, error!);
             changes.Add(change);
         }
-        return await dataAccess.SaveAsync(new(request.LeaseId, reason, actor, clock.GetUtcNow(), changes), ct);
+        return await dataAccess.SaveAsync(new(request.LeaseId, reason, actor, clock.GetUtcNow(), changes, requireUniqueRentMonth), ct);
     }
 
     private static (LedgerChangeDto? Change, string? Error) Validate(LedgerChangeRequest row)

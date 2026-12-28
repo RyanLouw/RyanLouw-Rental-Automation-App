@@ -17,6 +17,10 @@ public static class DependencyInjection
         services.AddIdentity<IdentityUser, IdentityRole>()
             .AddEntityFrameworkStores<AuthDbContext>().AddDefaultTokenProviders();
         services.AddScoped<AdminWriteService>();
+        services.AddScoped<LedgerCaptureWriter>();
+        services.AddScoped<TaxDataAccess>();
+        services.AddScoped<ITaxDataAccess>(sp=>sp.GetRequiredService<TaxDataAccess>());
+        services.AddScoped<IDocumentImportDataAccess,DocumentImportDataAccess>();
         services.AddScoped<IPropertyAdminDataAccess, PropertyAdminDataAccess>();
         services.AddScoped<ITenantAdminDataAccess, TenantAdminDataAccess>();
         services.AddScoped<ILeaseAdminDataAccess, LeaseAdminDataAccess>();

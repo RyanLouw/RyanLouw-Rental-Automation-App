@@ -159,3 +159,89 @@ audit = get("/Admin/Audit").decode()
 assert all(reason in audit for reason in ["Smoke create property","Smoke update property","Smoke create tenant","Smoke start lease","Smoke renew lease","Smoke new rent","Smoke end lease","Smoke archive tenant","Smoke archive property","Dashboard capture audit"])
 assert "Billing settings" in get("/Admin/Settings").decode()
 print("Separate dashboard/admin, manual capture, property/tenant management, lease start/overlap/renew/rate/end, archive and both audit histories passed.")
+
+# Build a small synthetic text PDF: no actual customer or bank information.
+def text_pdf(lines):
+    content = "BT /F1 12 Tf 40 780 Td "
+    for i, line in enumerate(lines):
+        if i:
+            content += "0 -20 Td "
+        content += "(" + line.replace("\\","\\\\").replace("(","\\(").replace(")","\\)") + ") Tj "
+    stream=(content+"ET").encode()
+    objects=[b"<< /Type /Catalog /Pages 2 0 R >>",b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length "+str(len(stream)).encode()+b" >>\nstream\n"+stream+b"\nendstream"]
+    pdf=b"%PDF-1.4\n"
+    offsets=[0]
+    for i,obj in enumerate(objects,1):
+        offsets.append(len(pdf)); pdf+=str(i).encode()+b" 0 obj\n"+obj+b"\nendobj\n"
+    xref=len(pdf)
+    pdf+=b"xref\n0 6\n0000000000 65535 f \n"+b"".join(f"{off:010d} 00000 n \n".encode() for off in offsets[1:])
+    return pdf+b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n"+str(xref).encode()+b"\n%%EOF\n"
+
+def upload(kind, pdf_bytes, page):
+    t=FormToken();t.feed(page);assert t.token
+    boundary="RentalSmokeBoundary123"
+    fields={"__RequestVerificationToken":t.token,"kind":kind,"propertyId":"1","leaseId":"1","month":month}
+    parts=[]
+    for k,v in fields.items():
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"pdfFile\"; filename=\"synthetic.pdf\"\r\nContent-Type: application/pdf\r\n\r\n".encode()+pdf_bytes+b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    request=Request(BASE+"/Imports/Preview",data=b"".join(parts),headers={"Content-Type":f"multipart/form-data; boundary={boundary}"})
+    with client.open(request,timeout=30) as response:
+        review=response.read().decode()
+    assert "Review PDF import" in review,review[:800]
+    return review
+
+class ReviewFields(HTMLParser):
+    def __init__(self,page):
+        super().__init__();self.values={};self.feed(page)
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs);n=a.get("name","")
+        if tag=="input" and (n=="DocumentId" or n.startswith("Rows[")) and a.get("type")!="checkbox":
+            self.values[n]=a.get("value","")
+
+def review_fields(review, types, reason):
+    values=ReviewFields(review).values
+    count=sum(k.endswith(".Key") and k.startswith("Rows[") for k in values)
+    assert count==len(types), (types,values)
+    for i,typ in enumerate(types):
+        values[f"Rows[{i}].EntryType"]=typ
+        values[f"Rows[{i}].Selected"]="true"
+    values.update({"Reason":reason,"ConfirmReviewed":"true"})
+    return values
+
+home=get(f"/?leaseId=1&month={month}").decode()
+assert all(x in home for x in ["capture-payment","capture-service","capture-rent","capture-tax"])
+bank=text_pdf([f"{month}-05 DEMO-ALOE 2000.00 Cr",f"{month}-06 DIFFERENT REF 1000.00 Cr"])
+review=upload("Payment",bank,home)
+assert "DIFFERENT REF" in review
+fields=review_fields(review,["Payment","Payment"],"Smoke PDF payments")
+saved=post("/Imports/Confirm",review,fields)
+assert "Saved 2 reviewed payment row(s)" in saved
+assert "DIFFERENT REF" in get("/Admin/Ledger?leaseId=1").decode()
+assert get("/Imports/Download?id="+fields["DocumentId"])==bank
+again=post("/Imports/Confirm",review,fields)
+assert "already been imported" in again
+invoice=text_pdf(["Water 350.00","Electricity 450.00","Levy 1000.00","Property Rates Residential REBATE 100.00"])
+review=upload("Service",invoice,home)
+assert "Water" in review
+fields=review_fields(review,["Service","Service"],"Smoke PDF services")
+saved=post("/Imports/Confirm",review,fields)
+assert "Saved 2 reviewed service row(s)" in saved
+review=upload("Tax",invoice,home)
+fields=review_fields(review,["Expense","Income"],"Smoke PDF owner expenses")
+saved=post("/Imports/Confirm",review,fields)
+assert "Saved 2 reviewed tax row(s)" in saved and "Levy" in saved and "REBATE" in saved
+taxpage=get(f"/Tax?propertyId=1&from={month}&to={month}").decode()
+assert "Property tax records" in taxpage and "Levy" in taxpage
+assert "Levy" not in get(f"/Statements?leaseId=1&month={month}").decode()
+taxpdf=get(f"/Tax/Download?propertyId=1&from={month}&to={month}")
+assert taxpdf.startswith(b"%PDF-")
+taxpage=post("/Tax/Add",taxpage,{"PropertyId":1,"Date":date,"Description":"Manual owner expense","EntryType":"Expense","Amount":"200","Reason":"Smoke manual tax","from":month,"to":month})
+assert "Tax record saved" in taxpage and "Manual owner expense" in taxpage
+audit=get("/Admin/Audit").decode()
+assert "Smoke PDF owner expenses" in audit and "Smoke PDF payments" in audit and "Smoke manual tax" in audit
+print("PDF review/import, different references, deduplication, separate service and tax records, original PDF and tax report passed.")

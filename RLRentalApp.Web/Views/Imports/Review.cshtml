@@ -1,0 +1,32 @@
+@model ImportReviewVm
+@{ViewData["Title"]="Review PDF import";var d=Model.Document;var f=Model.Form;var month=d.Month.ToString("yyyy-MM");var types=d.Kind=="Tax"?new[]{"Expense","Income"}:d.Kind=="Service"?new[]{"Service","Credit"}:new[]{"Payment"};}
+<section class="heading"><div><h1>Review @d.Kind PDF</h1><p>@Model.PropertyName @Model.TenantName · @d.Month.ToString("MMMM yyyy")</p></div>
+@if(d.Kind=="Tax"){<a class="button secondary" asp-controller="Tax" asp-action="Index" asp-route-propertyId="@d.PropertyId" asp-route-from="@month" asp-route-to="@month">Back to tax records</a>}else{<a class="button secondary" asp-controller="Home" asp-action="Index" asp-route-leaseId="@d.LeaseId" asp-route-month="@month">Back to dashboard</a>}
+</section>
+<dialog class="rental-dialog review-dialog" id="import-review" data-auto-open>
+<div class="dialog-heading"><div><h2>Review @d.Kind import</h2><p>@d.FileName · @Model.PropertyName</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
+<p class="notice">Nothing is automatically posted. Check the PDF amounts and dates, then tick only the rows that belong to this property. Extraction is a suggestion, not a verified account balance.</p>
+@if(User.IsInRole("Admin")){<p><a asp-action="Download" asp-route-id="@d.Id">Download original PDF</a></p>}
+<form asp-action="Confirm" method="post" class="form-stack">
+<div asp-validation-summary="All" class="error"></div><input type="hidden" name="DocumentId" value="@d.Id" />
+<div class="table-wrap"><table class="import-table"><thead><tr><th>Save</th><th>Date</th><th>Description / reference</th><th>Type</th><th class="num">Amount (R)</th><th>Extracted source / check</th></tr></thead><tbody id="import-rows">
+@for(var i=0;i<f.Rows.Count;i++){
+var row=f.Rows[i];var candidate=d.Candidates.FirstOrDefault(c=>c.Key==row.Key);
+<tr><td><input type="hidden" name="Rows[@i].Key" value="@row.Key" /><input type="checkbox" name="Rows[@i].Selected" value="true" checked="@row.Selected" aria-label="Select row" /></td>
+<td><input type="date" name="Rows[@i].Date" value="@row.Date.ToString("yyyy-MM-dd")" aria-label="Date" required /></td>
+<td><input name="Rows[@i].Description" value="@row.Description" aria-label="Description" maxlength="200" /></td>
+<td><select name="Rows[@i].EntryType" aria-label="Type">@foreach(var type in types){<option selected="@(row.EntryType==type)">@type</option>}</select></td>
+<td><input type="number" name="Rows[@i].Amount" value="@row.Amount.ToString(CultureInfo.InvariantCulture)" min="0" step="0.01" aria-label="Amount" /></td>
+<td class="source-line">@(candidate?.Hint??"Manual review row")<details><summary>Source text</summary>@candidate?.Raw</details></td></tr>
+}
+</tbody></table></div>
+@if(f.Rows.Count==0){<p class="notice">No matching rows could be extracted. You can use the extracted text below and add the correct rows manually.</p>}
+<template id="manual-import-row"><tr><td><input data-field="Key" type="hidden" value="manual" /><input data-field="Selected" type="checkbox" value="true" checked aria-label="Select row" /></td><td><input data-field="Date" type="date" value="@d.Month.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")" required aria-label="Date" /></td><td><input data-field="Description" maxlength="200" aria-label="Description" /></td><td><select data-field="EntryType" aria-label="Type">@foreach(var type in types){<option>@type</option>}</select></td><td><input data-field="Amount" type="number" min="0" step="0.01" aria-label="Amount" value="0" /></td><td>Manual review row</td></tr></template>
+<button type="button" id="add-import-row" class="secondary">+ Add missing row</button>
+<details><summary>Full extracted PDF text</summary><pre class="pdf-text">@d.RawText</pre></details>
+<label>Reason for import<input name="Reason" value="@f.Reason" required maxlength="500" /></label>
+<label class="check-label"><input type="checkbox" name="ConfirmReviewed" value="true" required checked="@f.ConfirmReviewed" /> I've checked the selected rows against the original PDF.</label>
+<div class="action-group"><button>Save selected rows</button><button type="button" data-close-dialog class="secondary">Cancel</button></div>
+</form></dialog>
+<p><button data-open-dialog="import-review">Open PDF review</button></p>
+<script src="~/js/rental-dialogs.js" asp-append-version="true" defer></script>

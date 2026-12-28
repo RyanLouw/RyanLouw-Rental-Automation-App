@@ -15,7 +15,7 @@ public sealed class LedgerDataAccess(RentalDbContext db) : ILedgerDataAccess
         orderby property.Name, lease.StartDate, lease.Id
         select new LeaseDto(lease.Id, tenant.Id, tenant.FullName, property.Name,
             lease.StartDate, lease.EndDate, lease.OpeningOutstanding ?? tenant.CurrentAmountOutstanding,
-            (property.AddressLine1 ?? "") + " " + (property.AddressLine2 ?? ""), tenant.PaymentReference);
+            (property.AddressLine1 ?? "") + " " + (property.AddressLine2 ?? ""), tenant.PaymentReference, property.Id);
 
     public async Task<IReadOnlyList<LeaseDto>> GetLeasesAsync(CancellationToken ct) =>
         await LeaseQuery().ToListAsync(ct);
@@ -27,7 +27,7 @@ public sealed class LedgerDataAccess(RentalDbContext db) : ILedgerDataAccess
 
         var entries = await db.LedgerEntries.AsNoTracking().Where(e => e.LeaseId == leaseId && e.DeletedAt == null)
             .OrderBy(e => e.EntryDate).ThenBy(e => e.Id)
-            .Select(e => new LedgerEntryDto(e.Id, e.EntryDate, e.EntryType, e.Description, e.Amount, e.SourceTable, e.Reference, e.Version))
+            .Select(e => new LedgerEntryDto(e.Id, e.EntryDate, e.EntryType, e.Description, e.Amount, e.SourceTable, e.Reference, e.Version, e.SourceFileId))
             .ToListAsync(ct);
         var rates = await db.RentRates.AsNoTracking().Where(r => r.LeaseId == leaseId)
             .OrderBy(r => r.EffectiveFrom).ThenBy(r => r.Id)

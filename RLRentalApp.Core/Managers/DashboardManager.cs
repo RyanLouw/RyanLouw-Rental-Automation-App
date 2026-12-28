@@ -32,12 +32,18 @@ public sealed class DashboardManager(ILedgerDataAccess ledger, IPropertyAdminDat
         return lease is null ? null : new(form,lease);
     }
 
-    public Task<LedgerSaveResultDto> CaptureAsync(CaptureTransactionRequest request, AuditActorDto actor, CancellationToken ct)
+    public async Task<LedgerSaveResultDto> CaptureAsync(CaptureTransactionRequest request, AuditActorDto actor, CancellationToken ct)
     {
         if (!new[] {"Payment","Service","Rent","Adjustment","Credit","Other"}.Contains(request.EntryType,StringComparer.OrdinalIgnoreCase))
-            return Task.FromResult(new LedgerSaveResultDto(false,"Select a valid transaction type."));
-        return editor.SaveAsync(new(request.LeaseId,request.Reason,[
+            return new(false,"Select a valid transaction type.");
+        if(request.EntryType.Equals("Rent",StringComparison.OrdinalIgnoreCase))
+        {
+            var data=await ledger.GetLeaseLedgerAsync(request.LeaseId,ct);
+            if(data is null||request.Date<data.Lease.StartDate||(data.Lease.EndDate is { } end && request.Date>end)) return new(false,"The rent date is outside this contract. No rent was posted.");
+            if(data.Entries.Any(e=>e.EntryType.Equals("Rent",StringComparison.OrdinalIgnoreCase)&&e.Date.Year==request.Date.Year&&e.Date.Month==request.Date.Month)) return new(false,"Rent is already posted for this month. Correct the existing transaction in the admin ledger.");
+        }
+        return await editor.SaveAsync(new(request.LeaseId,request.Reason,[
             new(LedgerChangeAction.Add,null,0,request.Date,request.EntryType,request.Description,request.Amount,request.Reference)
-        ]),actor,ct);
+        ]),actor,ct,request.EntryType.Equals("Rent",StringComparison.OrdinalIgnoreCase));
     }
 }

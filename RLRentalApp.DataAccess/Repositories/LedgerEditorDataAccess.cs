@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Data;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using RLRentalApp.Core.Interfaces;
 using RLRentalApp.Core.Models.DTOs;
@@ -8,7 +10,7 @@ using RLRentalApp.DataAccess.Entities;
 
 namespace RLRentalApp.DataAccess.Repositories;
 
-public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess ledgerReader) : ILedgerEditorDataAccess
+public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess ledgerReader, LedgerCaptureWriter writer) : ILedgerEditorDataAccess
 {
     public async Task<IReadOnlyList<LedgerAuditDto>> GetHistoryAsync(int leaseId, CancellationToken ct) =>
         await db.AuditEntries.AsNoTracking().Where(a => a.LeaseId == leaseId)
@@ -18,11 +20,20 @@ public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess
 
     public async Task<LedgerSaveResultDto> SaveAsync(LedgerEditBatchDto batch, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(batch.RequireUniqueRentMonth?IsolationLevel.Serializable:IsolationLevel.ReadCommitted,ct);
         try
         {
             var lease = await db.Leases.AsNoTracking().SingleOrDefaultAsync(l => l.Id == batch.LeaseId, ct);
             if (lease is null) return new(false, "Lease not found.");
+            if(batch.RequireUniqueRentMonth)
+            {
+                var rent=batch.Changes.Single();
+                var month=new DateOnly(rent.Date.Year,rent.Date.Month,1);
+                var next=month.AddMonths(1);
+                if(rent.Date<lease.StartDate||(lease.EndDate.HasValue&&rent.Date>lease.EndDate.Value)) return new(false,"Rent date is outside the lease.");
+                if(await db.LedgerEntries.AnyAsync(e=>e.LeaseId==lease.Id&&e.DeletedAt==null&&e.EntryType.ToLower()=="rent"&&e.EntryDate>=month&&e.EntryDate<next,ct))
+                    return new(false,"Rent is already posted for this month. Correct the existing entry in the admin ledger.");
+            }
             var ids = batch.Changes.Where(c => c.Id.HasValue).Select(c => c.Id!.Value).ToArray();
             var existing = await db.LedgerEntries.Where(e => e.LeaseId == batch.LeaseId && e.DeletedAt == null &&
                 ids.Contains(e.Id)).ToDictionaryAsync(e => e.Id, ct);
@@ -35,7 +46,7 @@ public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess
             {
                 if (change.Action == LedgerChangeAction.Add)
                 {
-                    var row = await AddAsync(lease, change, batch.Timestamp, ct);
+                    var row = await writer.AddAsync(lease, change, batch.Timestamp, ct);
                     audit.Add((row, change.Action, null));
                 }
                 else
@@ -45,7 +56,7 @@ public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess
                     if (change.Action == LedgerChangeAction.Delete)
                         row.DeletedAt = batch.Timestamp;
                     else
-                        Apply(row, change, batch.Timestamp);
+                        LedgerCaptureWriter.Apply(row, change, batch.Timestamp);
                     row.UpdatedAt = batch.Timestamp.UtcDateTime.ToUnspecified();
                     row.Version++;
                     audit.Add((row, change.Action, before));
@@ -66,6 +77,14 @@ public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess
             await transaction.CommitAsync(ct);
             return new(true, $"Saved {audit.Count} transaction change(s).", Saved: audit.Count, Entries: updated?.Entries);
         }
+        catch (PostgresException e) when (e.SqlState=="40001")
+        {
+            return new(false,"Concurrent rental changes. Reload before retrying.",true);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException pg && pg.SqlState=="40001")
+        {
+            return new(false,"Concurrent rental changes. Reload before retrying.",true);
+        }
         catch (DbUpdateConcurrencyException)
         {
             await transaction.RollbackAsync(ct);
@@ -73,41 +92,10 @@ public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess
         }
     }
 
-    private async Task<LedgerEntryEntity> AddAsync(LeaseEntity lease, LedgerChangeDto change, DateTimeOffset timestamp, CancellationToken ct)
-    {
-        // Original capture is a separate immutable source record. Later corrections are posted
-        // to statement_sdt and audited, rather than altering the original receipt/rent agreement.
-        var source = new ManualEntryEntity
-        {
-            LeaseId = lease.Id, EntryDate = change.Date, EntryType = change.EntryType,
-            Description = change.Description, Amount = change.Amount, Notes = change.Reference
-        };
-        db.ManualEntries.Add(source);
-        await db.SaveChangesAsync(ct);
-        var row = new LedgerEntryEntity
-        {
-            LeaseId = lease.Id, PropertyId = lease.PropertyId, TenantId = lease.TenantId,
-            SourceTable = "manual_statement_entry", SourceId = source.Id
-        };
-        Apply(row, change, timestamp);
-        db.LedgerEntries.Add(row);
-        return row;
-    }
-
-    private static void Apply(LedgerEntryEntity row, LedgerChangeDto change, DateTimeOffset timestamp)
-    {
-        row.EntryDate = change.Date;
-        row.EntryType = change.EntryType;
-        row.Description = change.Description;
-        row.Amount = change.Amount;
-        row.Reference = change.Reference;
-        row.UpdatedAt = timestamp.UtcDateTime.ToUnspecified();
-    }
-
     private static string Snapshot(LedgerEntryEntity row) => JsonSerializer.Serialize(new
     {
         row.Id, row.LeaseId, row.EntryDate, row.EntryType, row.Description, row.Amount,
-        row.Reference, row.SourceTable, row.SourceId, row.Version, row.DeletedAt
+        row.Reference, row.SourceTable, row.SourceId, row.SourceFileId, row.Version, row.DeletedAt
     });
 }
 

@@ -15,9 +15,13 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
     internal DbSet<ManualEntryEntity> ManualEntries => Set<ManualEntryEntity>();
     internal DbSet<LedgerAuditEntity> AuditEntries => Set<LedgerAuditEntity>();
     internal DbSet<AdminAuditEntity> AdminAuditEntries => Set<AdminAuditEntity>();
+    internal DbSet<SourceFileEntity> SourceFiles => Set<SourceFileEntity>();
+    internal DbSet<PropertyTaxEntryEntity> TaxEntries => Set<PropertyTaxEntryEntity>();
+    internal DbSet<ImportPostingEntity> ImportPostings => Set<ImportPostingEntity>();
 
     protected override void OnModelCreating(ModelBuilder m)
     {
+        DocumentImportMappings.Configure(m);
         m.Entity<BillingSettingsEntity>(e =>
         {
             e.ToTable("v2_billing_settings"); e.HasKey(x => x.Id);
@@ -77,6 +81,7 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.Property(x => x.PropertyId).HasColumnName("property_id");
             e.Property(x => x.TenantId).HasColumnName("tenant_id");
             e.Property(x => x.Reference).HasColumnName("v2_reference");
+            e.Property(x => x.SourceFileId).HasColumnName("v2_source_file_id");
             e.Property(x => x.Version).HasColumnName("v2_version").IsConcurrencyToken();
             e.Property(x => x.DeletedAt).HasColumnName("v2_deleted_at").HasColumnType("timestamp with time zone");
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone");

@@ -27,6 +27,7 @@ internal sealed class LedgerEntryEntity
     public long SourceId { get; set; }
     public string? Reference { get; set; }
     public int Version { get; set; }
+    public long? SourceFileId { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
