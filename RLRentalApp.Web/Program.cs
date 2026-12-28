@@ -17,6 +17,7 @@ if (!builder.Environment.IsDevelopment() || !builder.Configuration.GetValue<bool
     || new NpgsqlConnectionStringBuilder(connection).Database != "rentaldb_v2_demo")
     throw new InvalidOperationException("This first V2 build is only enabled for the Aspire demo database.");
 
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.ValueCountLimit = 4096);
 builder.Services.AddControllersWithViews(o => o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 builder.Services.AddRentalDataAccess(connection);
 builder.Services.ConfigureApplicationCookie(o =>
