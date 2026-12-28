@@ -39,7 +39,7 @@ To restart with fresh demo data, explicitly remove the local Aspire PostgreSQL v
 - Download a clearly labelled draft PDF.
 - Daily simple-interest preview split at actual payment dates through month-end; round total once. Billing defaults are read from a dedicated V2 demo settings table (4th, 23%, R200).
 - Local Identity login and Aspire-provisioned demo data.
-- CI build/test workflow with no production deployment.
+- CI build/unit-test workflow and a PostgreSQL demo smoke test (bootstrap twice, login, ledger, statement and PDF), with no production deployment. The smoke test does not start the Aspire dashboard itself.
 
 ## Critical safety and compatibility notes
 
