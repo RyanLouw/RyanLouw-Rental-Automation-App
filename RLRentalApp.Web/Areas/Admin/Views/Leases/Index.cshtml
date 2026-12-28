@@ -1,0 +1,27 @@
+@model LeaseAdminVm
+@{ViewData["Title"]="Contracts"; var f=Model.Form; var l=Model.Selected; var culture=CultureInfo.GetCultureInfo("en-ZA"); var today=DateOnly.FromDateTime(DateTime.UtcNow.AddHours(2));}
+<section class="heading"><div><h1>Rental contracts</h1><p>Manage occupancy dates and rent without replacing historical records.</p></div><a class="button" asp-action="Index" asp-route-id="0">+ Start contract</a></section>
+<section class="card table-wrap"><h2>All contracts</h2><table><thead><tr><th>Property</th><th>Tenant</th><th>Start</th><th>End</th><th>Status</th><th class="num">Current rent (R)</th><th></th></tr></thead><tbody>
+@foreach(var item in Model.Leases){<tr><td>@item.PropertyName</td><td>@item.TenantName</td><td>@item.StartDate.ToString("dd/MM/yyyy")</td><td>@(item.EndDate?.ToString("dd/MM/yyyy")??"Open")</td><td>@(item.StartDate>today?"Future":item.EndDate<today?"Ended":"Active")</td><td class="num">@(item.CurrentRent?.ToString("N2",culture)??"—")</td><td><a asp-action="Index" asp-route-id="@item.Id">Manage</a></td></tr>}
+</tbody></table></section>
+@if(l is null)
+{
+<section class="card form-card"><h2>Start contract</h2><form asp-action="Start" method="post" class="form-stack"><div asp-validation-summary="All" class="error"></div>
+<div class="field-grid">
+<label>Property<select name="PropertyId" required><option value="">Select property</option>@foreach(var p in Model.Properties.Where(x=>x.IsActive)){<option value="@p.Id" selected="@(p.Id==f.PropertyId)">@p.Name</option>}</select></label>
+<label>Tenant<select name="TenantId" required><option value="">Select tenant</option>@foreach(var t in Model.Tenants.Where(x=>x.IsActive)){<option value="@t.Id" selected="@(t.Id==f.TenantId)">@t.FullName</option>}</select></label>
+<label>Start date<input name="StartDate" type="date" value="@f.StartDate.ToString("yyyy-MM-dd")" required /></label>
+<label>End date (optional)<input name="EndDate" type="date" value="@f.EndDate?.ToString("yyyy-MM-dd")" /></label>
+<label>Monthly rent (R)<input name="MonthlyRent" type="number" step="0.01" min="0" value="@f.MonthlyRent.ToString(CultureInfo.InvariantCulture)" required /></label></div>
+<label>Notes<textarea name="Notes" maxlength="4000">@f.Notes</textarea></label><label>Reason<input name="Reason" required maxlength="500" value="@f.Reason" /></label><p class="muted">Creates a new contract with zero opening balance and an initial rent rate. No rent transaction is posted automatically.</p><button>Start contract</button></form></section>
+}
+else
+{
+<section class="card"><h2>@l.PropertyName — @l.TenantName</h2><p>Contract #@l.Id · @l.StartDate.ToString("dd MMM yyyy") – @(l.EndDate?.ToString("dd MMM yyyy")??"Open-ended")</p><p>@l.Notes</p><div class="action-group"><a class="button" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@l.Id">Full ledger</a><a class="button secondary" asp-area="" asp-controller="Home" asp-action="Index" asp-route-leaseId="@l.Id">Monthly dashboard</a></div></section>
+<div class="section-grid">
+<section class="card"><h2>End contract</h2><p class="muted">Set the final occupancy date. Existing transactions remain.</p><form asp-action="End" method="post" class="form-stack"><input type="hidden" name="Id" value="@l.Id" /><input type="hidden" name="Version" value="@l.Version" /><label>Final date<input type="date" name="EndDate" required min="@l.StartDate.ToString("yyyy-MM-dd")" value="@l.EndDate?.ToString("yyyy-MM-dd")" /></label><label>Reason<input name="Reason" required maxlength="500" /></label><button class="secondary">End contract</button></form></section>
+@if(l.EndDate.HasValue){<section class="card"><h2>Renew / extend contract</h2><form asp-action="Renew" method="post" class="form-stack"><input type="hidden" name="Id" value="@l.Id" /><input type="hidden" name="Version" value="@l.Version" /><label>New end date<input type="date" name="EndDate" required min="@l.EndDate.Value.AddDays(1).ToString("yyyy-MM-dd")" /></label><label>Reason<input name="Reason" required maxlength="500" /></label><button>Renew contract</button></form></section>}
+<section class="card"><h2>Add effective rent rate</h2><form asp-action="AddRate" method="post" class="form-stack"><input type="hidden" name="LeaseId" value="@l.Id" /><label>Effective from<input type="date" name="EffectiveFrom" min="@l.StartDate.ToString("yyyy-MM-dd")" required /></label><label>Monthly rent (R)<input type="number" name="MonthlyRent" min="0" step="0.01" required /></label><label>Reason<input name="Reason" required maxlength="500" /></label><button>Add rent rate</button></form></section>
+</div>
+<section class="card table-wrap"><h2>Rent rate history</h2><table><thead><tr><th>Effective from</th><th class="num">Monthly rent (R)</th><th>Notes</th></tr></thead><tbody>@foreach(var rate in Model.Rates){<tr><td>@rate.EffectiveFrom.ToString("dd/MM/yyyy")</td><td class="num">@rate.Amount.ToString("N2",culture)</td><td>@rate.Notes</td></tr>}</tbody></table></section>
+}

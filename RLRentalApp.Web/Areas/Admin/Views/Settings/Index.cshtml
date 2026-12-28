@@ -1,0 +1,5 @@
+@model BillingSettingsDto
+@{ViewData["Title"]="Billing settings";}
+<section class="heading"><div><h1>Billing settings</h1><p>Current database configuration (read-only in this build).</p></div></section>
+<div class="summary"><section class="card metric"><span>Rent due day</span><strong>@Model.DueDay</strong></section><section class="card metric"><span>Annual interest rate</span><strong>@Model.AnnualInterestRate.ToString("P2")</strong></section><section class="card metric"><span>Late fee</span><strong>R @Model.LatePaymentFee.ToString("N2")</strong></section></div>
+<p class="notice">Editing billing settings, approval and automatic posting of fees, email configuration and extraction templates are not enabled yet.</p>

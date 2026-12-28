@@ -16,6 +16,11 @@ public static class DependencyInjection
         services.AddDbContext<AuthDbContext>(o => o.UseNpgsql(connection));
         services.AddIdentity<IdentityUser, IdentityRole>()
             .AddEntityFrameworkStores<AuthDbContext>().AddDefaultTokenProviders();
+        services.AddScoped<AdminWriteService>();
+        services.AddScoped<IPropertyAdminDataAccess, PropertyAdminDataAccess>();
+        services.AddScoped<ITenantAdminDataAccess, TenantAdminDataAccess>();
+        services.AddScoped<ILeaseAdminDataAccess, LeaseAdminDataAccess>();
+        services.AddScoped<IAdminAuditDataAccess, AdminAuditDataAccess>();
         services.AddScoped<ILedgerDataAccess, LedgerDataAccess>();
         services.AddScoped<ILedgerEditorDataAccess, LedgerEditorDataAccess>();
         services.AddScoped<IBillingSettingsDataAccess, BillingSettingsDataAccess>();

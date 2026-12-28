@@ -1,0 +1,19 @@
+@model CaptureVm
+@{ ViewData["Title"]="Capture transaction"; var f=Model.Form; }
+<section class="heading"><div><a asp-action="Index" asp-route-leaseId="@f.LeaseId" asp-route-month="@f.Month">← Monthly dashboard</a><h1>Capture transaction</h1><p>@Model.Lease.PropertyName — @Model.Lease.TenantName</p></div></section>
+<section class="card form-card">
+<form asp-action="Capture" method="post" class="form-stack">
+  <div asp-validation-summary="All" class="error"></div>
+  <input type="hidden" name="LeaseId" value="@f.LeaseId" /><input type="hidden" name="Month" value="@f.Month" />
+  <div class="field-grid">
+    <label>Transaction type<select name="EntryType">@foreach(var type in new[]{"Payment","Service","Rent","Adjustment","Credit","Other"}){<option selected="@(type==f.EntryType)" value="@type">@type</option>}</select></label>
+    <label>Date<input type="date" name="Date" value="@f.Date.ToString("yyyy-MM-dd")" required /></label>
+    <label>Description<input name="Description" value="@f.Description" required maxlength="300" /></label>
+    <label>Amount (R)<input name="Amount" type="number" step="0.01" value="@f.Amount.ToString(CultureInfo.InvariantCulture)" required /></label>
+  </div>
+  <label>Payment reference / note<input name="Reference" value="@f.Reference" maxlength="200" /></label>
+  <label>Reason for change<input name="Reason" value="@f.Reason" required maxlength="500" /></label>
+  <p class="muted">Enter payment and credit amounts as positive values; the ledger records them as credits.</p>
+  <div class="action-group"><button>Save transaction</button><a asp-action="Index" asp-route-leaseId="@f.LeaseId" asp-route-month="@f.Month">Cancel</a></div>
+</form>
+</section>

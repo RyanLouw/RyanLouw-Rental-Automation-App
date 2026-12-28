@@ -10,7 +10,7 @@
   <div><h1>Tenant ledger</h1><p>Capture transactions and manage the full lease history.</p></div>
   @if (Model.SelectedLease is not null)
   {
-    <a class="button ledger-leave" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@Model.SelectedLease.Id" asp-route-month="@month">Prepare statement</a>
+    <a class="button ledger-leave" asp-area="" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@Model.SelectedLease.Id" asp-route-month="@month">Prepare statement</a>
   }
 </section>
 <section class="card filters">

@@ -14,7 +14,7 @@ public sealed class LedgerDataAccess(RentalDbContext db) : ILedgerDataAccess
         where leaseId == null || lease.Id == leaseId
         orderby property.Name, lease.StartDate, lease.Id
         select new LeaseDto(lease.Id, tenant.Id, tenant.FullName, property.Name,
-            lease.StartDate, lease.EndDate, tenant.CurrentAmountOutstanding,
+            lease.StartDate, lease.EndDate, lease.OpeningOutstanding ?? tenant.CurrentAmountOutstanding,
             (property.AddressLine1 ?? "") + " " + (property.AddressLine2 ?? ""), tenant.PaymentReference);
 
     public async Task<IReadOnlyList<LeaseDto>> GetLeasesAsync(CancellationToken ct) =>

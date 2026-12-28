@@ -1,0 +1,20 @@
+@model PropertyAdminVm
+@{ViewData["Title"]="Properties"; var f=Model.Form; var selected=Model.Properties.FirstOrDefault(p=>p.Id==f.Id);}
+<section class="heading"><div><h1>Properties</h1><p>Manage the properties available for rental.</p></div><a class="button" asp-action="Index" asp-route-id="0">+ New property</a></section>
+<div class="management-grid">
+<section class="card table-wrap"><h2>All properties</h2><table class="management-table"><thead><tr><th>Name</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>
+@foreach(var p in Model.Properties){<tr><td>@p.Name</td><td>@p.AddressLine1 @p.AddressLine2</td><td><span class="status @(p.IsActive?"":"archived")">@(p.IsActive?"Active":"Archived")</span></td><td><a asp-action="Index" asp-route-id="@p.Id">Manage</a></td></tr>}
+</tbody></table></section>
+<div><section class="card"><h2>@(f.Id==0?"New property":"Edit property")</h2>
+<form asp-action="Save" method="post" class="form-stack">
+<div asp-validation-summary="All" class="error"></div><input type="hidden" name="Id" value="@f.Id" /><input type="hidden" name="Version" value="@f.Version" />
+<label>Property name<input name="Name" value="@f.Name" required maxlength="200" /></label>
+<label>Address line 1<input name="AddressLine1" value="@f.AddressLine1" maxlength="300" /></label>
+<label>Address line 2<input name="AddressLine2" value="@f.AddressLine2" maxlength="300" /></label>
+<label>Notes<textarea name="Notes" maxlength="4000">@f.Notes</textarea></label>
+<label>Reason for change<input name="Reason" value="@f.Reason" required maxlength="500" /></label>
+<button>Save property</button>
+</form></section>
+@if(selected is not null){<section class="card"><h2>@(selected.IsActive?"Archive property":"Restore property")</h2><p class="muted">Archiving preserves contracts and ledger history. End current and future contracts first.</p>
+<form asp-action="Archive" method="post" class="form-stack"><input type="hidden" name="Id" value="@selected.Id" /><input type="hidden" name="Version" value="@selected.Version" /><input type="hidden" name="Archive" value="@(selected.IsActive?"true":"false")" /><label>Reason<input name="Reason" required maxlength="500" /></label><button class="secondary">@(selected.IsActive?"Archive property":"Restore property")</button></form></section>}
+</div></div>

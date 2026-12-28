@@ -1,0 +1,45 @@
+@model DashboardVm
+@{ ViewData["Title"]="Rental Dashboard"; var month=Model.Month.ToString("yyyy-MM"); var lease=Model.Selected; var culture=CultureInfo.GetCultureInfo("en-ZA"); string Money(decimal n)=>n.ToString("N2",culture); }
+<section class="heading"><div><h1>Rental Dashboard</h1><p>Prepare monthly rental statements and capture transactions.</p></div>
+@if(User.IsInRole("Admin")){<a class="button secondary" asp-area="Admin" asp-controller="Home" asp-action="Index">Administration</a>}</section>
+<section class="summary">
+  <div class="card metric"><span>Active properties</span><strong>@Model.ActiveProperties</strong></div>
+  <div class="card metric"><span>Leases in @Model.Month.ToString("MMMM yyyy")</span><strong>@Model.ActiveLeases</strong></div>
+  <div class="card metric"><span>Processing month</span><strong>@Model.Month.ToString("MMMM yyyy")</strong></div>
+</section>
+<section class="card filters"><form method="get">
+  <label for="leaseId">Property / tenant / contract</label>
+  <select id="leaseId" name="leaseId">
+    @foreach(var item in Model.Leases){<option value="@item.Id" selected="@(item.Id==lease?.Id)">@item.PropertyName — @item.TenantName (@item.StartDate.ToString("MMM yyyy") – @(item.EndDate?.ToString("MMM yyyy")??"ongoing"))</option>}
+  </select>
+  <label for="month">Processing month</label><input id="month" type="month" name="month" value="@month" required />
+  <button>Load month</button>
+</form></section>
+@if(lease is not null && Model.Statement is not null)
+{
+  <section class="heading"><div><h2>@lease.PropertyName — @lease.TenantName</h2><p class="muted">@Model.Month.ToString("MMMM yyyy") transactions</p></div>
+    <a class="button" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@lease.Id" asp-route-month="@month">Review statement</a></section>
+  <section class="summary">
+    <div class="card metric"><span>Payments received</span><strong>R @Money(Model.MonthlyPayments)</strong></div>
+    <div class="card metric"><span>Services captured</span><strong>R @Money(Model.MonthlyServices)</strong></div>
+    <div class="card metric"><span>Draft amount due</span><strong>R @Money(Model.Statement.Statement.Total)</strong><small>By @Model.Statement.Statement.DueDate.ToString("dd MMM yyyy")</small></div>
+  </section>
+  <section class="card">
+    <h2>Capture transactions</h2>
+    <div class="action-group">
+      @foreach(var item in new[]{("Payment","+ Payment"),("Service","+ Service"),("Rent","+ Rent"),("Adjustment","+ Other fee")})
+      {<a class="button @(item.Item1=="Payment"||item.Item1=="Service"?"":"secondary")" asp-action="Capture" asp-route-leaseId="@lease.Id" asp-route-month="@month" asp-route-type="@item.Item1">@item.Item2</a>}
+    </div>
+    <p class="muted capture-note">Next month's rent is projected in the draft statement, not automatically posted. Only capture rent manually if it must be recorded.</p>
+  </section>
+  @foreach(var warning in Model.Statement.Statement.Warnings){<p class="notice">@warning</p>}
+  @if(Model.Statement.Interest.Total>0){<p class="notice">Overdue balance: suggested interest R @Money(Model.Statement.Interest.Total). Review interest and the configured late fee in the statement preview.</p>}
+  <section class="card table-wrap"><h2>Transactions this month</h2>
+    @if(Model.MonthlyEntries.Count==0){<p class="muted">No transactions recorded for this month.</p>}
+    else{<table><thead><tr><th>Date</th><th>ID</th><th>Type</th><th>Description</th><th>Reference</th><th class="num">Amount (R)</th></tr></thead><tbody>
+    @foreach(var entry in Model.MonthlyEntries){<tr><td>@entry.Date.ToString("dd/MM/yyyy")</td><td>@entry.Id</td><td>@entry.EntryType</td><td>@entry.Description</td><td>@entry.Reference</td><td class="num @(entry.Amount<0?"credit":"")">@Money(entry.Amount)</td></tr>}
+    </tbody></table>}
+    @if(User.IsInRole("Admin")){<p><a asp-area="Admin" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@lease.Id" asp-route-month="@month">Open full historical ledger</a></p>}
+  </section>
+}
+else{<section class="card"><h2>No contract selected</h2><p>Create a property, tenant and contract in Administration to begin.</p></section>}

@@ -10,4 +10,4 @@ public sealed record LedgerEditBatchDto(int LeaseId, string Reason, AuditActorDt
 public sealed record LedgerSaveResultDto(bool Success, string Message, bool Conflict = false, int Saved = 0,
     IReadOnlyList<LedgerEntryDto>? Entries = null);
 public sealed record LedgerAuditDto(long Id, long LedgerEntryId, string Action, string Actor,
-    DateTimeOffset ChangedAt, string Reason, string? BeforeJson, string? AfterJson);
+    DateTimeOffset ChangedAt, string Reason, string? BeforeJson, string? AfterJson, int LeaseId = 0);

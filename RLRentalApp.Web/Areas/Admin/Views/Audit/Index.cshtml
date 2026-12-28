@@ -1,0 +1,9 @@
+@model AdminAuditVm
+@{ViewData["Title"]="Audit history";}
+<section class="heading"><div><h1>Audit history</h1><p>Recorded changes to rental records and ledger transactions.</p></div></section>
+<section class="card table-wrap"><h2>Administration changes (@Model.Administration.Count)</h2><table><thead><tr><th>Changed (SAST)</th><th>Record</th><th>Action</th><th>User</th><th>Reason</th><th>Details</th></tr></thead><tbody>
+@foreach(var item in Model.Administration){<tr><td>@item.ChangedAt.ToOffset(TimeSpan.FromHours(2)).ToString("dd/MM/yyyy HH:mm:ss")</td><td>@item.EntityType #@item.EntityId</td><td>@item.Action</td><td>@item.Actor</td><td>@item.Reason</td><td><details><summary>Before / after</summary><strong>Before</strong><pre class="audit-json">@item.BeforeJson</pre><strong>After</strong><pre class="audit-json">@item.AfterJson</pre></details></td></tr>}
+</tbody></table>@if(Model.Administration.Count==0){<p class="muted">No changes recorded.</p>}</section>
+<section class="card table-wrap"><h2>Ledger changes (@Model.Ledger.Count)</h2><table><thead><tr><th>Changed (SAST)</th><th>Lease / transaction</th><th>Action</th><th>User</th><th>Reason</th><th>Details</th></tr></thead><tbody>
+@foreach(var item in Model.Ledger){<tr><td>@item.ChangedAt.ToOffset(TimeSpan.FromHours(2)).ToString("dd/MM/yyyy HH:mm:ss")</td><td><a asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@item.LeaseId">Lease #@item.LeaseId</a> / #@item.LedgerEntryId</td><td>@item.Action</td><td>@item.Actor</td><td>@item.Reason</td><td><details><summary>Before / after</summary><strong>Before</strong><pre class="audit-json">@item.BeforeJson</pre><strong>After</strong><pre class="audit-json">@item.AfterJson</pre></details></td></tr>}
+</tbody></table>@if(Model.Ledger.Count==0){<p class="muted">No changes recorded.</p>}</section>

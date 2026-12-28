@@ -14,6 +14,7 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
     internal DbSet<BillingSettingsEntity> BillingSettings => Set<BillingSettingsEntity>();
     internal DbSet<ManualEntryEntity> ManualEntries => Set<ManualEntryEntity>();
     internal DbSet<LedgerAuditEntity> AuditEntries => Set<LedgerAuditEntity>();
+    internal DbSet<AdminAuditEntity> AdminAuditEntries => Set<AdminAuditEntity>();
 
     protected override void OnModelCreating(ModelBuilder m)
     {
@@ -32,6 +33,9 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.Property(x => x.Name).HasColumnName("name");
             e.Property(x => x.AddressLine1).HasColumnName("address_line1");
             e.Property(x => x.AddressLine2).HasColumnName("address_line2");
+            e.Property(x => x.Notes).HasColumnName("notes");
+            e.Property(x => x.IsActive).HasColumnName("is_active");
+            e.Property(x => x.Version).HasColumnName("v2_version").IsConcurrencyToken();
         });
         m.Entity<TenantEntity>(e =>
         {
@@ -39,6 +43,12 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.FullName).HasColumnName("full_name");
             e.Property(x => x.PaymentReference).HasColumnName("payment_reference");
+            e.Property(x => x.Email).HasColumnName("email");
+            e.Property(x => x.Phone).HasColumnName("phone");
+            e.Property(x => x.Notes).HasColumnName("notes");
+            e.Property(x => x.IsActive).HasColumnName("is_active");
+            e.Property(x => x.DepositHeld).HasColumnName("deposit_held").HasPrecision(12,2);
+            e.Property(x => x.Version).HasColumnName("v2_version").IsConcurrencyToken();
             e.Property(x => x.CurrentAmountOutstanding).HasColumnName("current_amount_outstanding").HasPrecision(12, 2);
         });
         m.Entity<LeaseEntity>(e =>
@@ -49,6 +59,9 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.Property(x => x.TenantId).HasColumnName("tenant_id");
             e.Property(x => x.StartDate).HasColumnName("start_date");
             e.Property(x => x.EndDate).HasColumnName("end_date");
+            e.Property(x => x.Notes).HasColumnName("notes");
+            e.Property(x => x.Version).HasColumnName("v2_version").IsConcurrencyToken();
+            e.Property(x => x.OpeningOutstanding).HasColumnName("v2_opening_outstanding").HasPrecision(12,2);
         });
         m.Entity<LedgerEntryEntity>(e =>
         {
@@ -93,12 +106,27 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.Property(x => x.BeforeJson).HasColumnName("before_json").HasColumnType("jsonb");
             e.Property(x => x.AfterJson).HasColumnName("after_json").HasColumnType("jsonb");
         });
+        m.Entity<AdminAuditEntity>(e =>
+        {
+            e.ToTable("v2_admin_audit"); e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.EntityType).HasColumnName("entity_type");
+            e.Property(x => x.EntityId).HasColumnName("entity_id");
+            e.Property(x => x.Action).HasColumnName("action");
+            e.Property(x => x.ActorId).HasColumnName("actor_id");
+            e.Property(x => x.ActorName).HasColumnName("actor_name");
+            e.Property(x => x.ChangedAt).HasColumnName("changed_at");
+            e.Property(x => x.Reason).HasColumnName("reason");
+            e.Property(x => x.BeforeJson).HasColumnName("before_json").HasColumnType("jsonb");
+            e.Property(x => x.AfterJson).HasColumnName("after_json").HasColumnType("jsonb");
+        });
         m.Entity<RentRateEntity>(e =>
         {
             e.ToTable("rent_rate"); e.HasKey(x => x.Id);
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.LeaseId).HasColumnName("lease_id");
             e.Property(x => x.EffectiveFrom).HasColumnName("effective_from");
+            e.Property(x => x.Notes).HasColumnName("notes");
             e.Property(x => x.Amount).HasColumnName("amount").HasPrecision(12, 2);
         });
     }

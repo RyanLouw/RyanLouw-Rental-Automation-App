@@ -1,0 +1,43 @@
+using RLRentalApp.Core.Interfaces;
+using RLRentalApp.Core.Models.DTOs;
+using RLRentalApp.Core.Models.Enums;
+using RLRentalApp.Core.Models.Requests;
+using RLRentalApp.Core.Models.ViewModels;
+
+namespace RLRentalApp.Core.Managers;
+
+public sealed class DashboardManager(ILedgerDataAccess ledger, IPropertyAdminDataAccess properties,
+    StatementManager statements, LedgerEditorManager editor)
+{
+    public async Task<DashboardVm> GetAsync(int? leaseId, DateOnly month, CancellationToken ct)
+    {
+        var start = new DateOnly(month.Year,month.Month,1);
+        var next = start.AddMonths(1);
+        var leases = await ledger.GetLeasesAsync(ct);
+        var active = leases.Where(l=>l.StartDate < next && (l.EndDate is null || l.EndDate >= start)).ToList();
+        var selected = leaseId.HasValue ? leases.FirstOrDefault(l=>l.Id==leaseId) : active.FirstOrDefault() ?? leases.FirstOrDefault();
+        var propertyCount = (await properties.GetAsync(ct)).Count(p=>p.IsActive);
+        if (selected is null) return new(start,leases,null,propertyCount,active.Count,0,0,null,[]);
+        var data = await ledger.GetLeaseLedgerAsync(selected.Id,ct);
+        var entries = data?.Entries.Where(e=>e.Date>=start && e.Date<next).ToList() ?? [];
+        var payments = -entries.Where(e=>e.EntryType.Equals("Payment",StringComparison.OrdinalIgnoreCase)).Sum(e=>e.Amount);
+        var services = entries.Where(e=>e.EntryType.Equals("Service",StringComparison.OrdinalIgnoreCase)).Sum(e=>e.Amount);
+        return new(start,leases,selected,propertyCount,active.Count,payments,services,
+            await statements.GetAsync(selected.Id,start,true,ct),entries);
+    }
+
+    public async Task<CaptureVm?> GetCaptureAsync(CaptureTransactionRequest form, CancellationToken ct)
+    {
+        var lease = (await ledger.GetLeasesAsync(ct)).FirstOrDefault(l => l.Id == form.LeaseId);
+        return lease is null ? null : new(form,lease);
+    }
+
+    public Task<LedgerSaveResultDto> CaptureAsync(CaptureTransactionRequest request, AuditActorDto actor, CancellationToken ct)
+    {
+        if (!new[] {"Payment","Service","Rent","Adjustment","Credit","Other"}.Contains(request.EntryType,StringComparer.OrdinalIgnoreCase))
+            return Task.FromResult(new LedgerSaveResultDto(false,"Select a valid transaction type."));
+        return editor.SaveAsync(new(request.LeaseId,request.Reason,[
+            new(LedgerChangeAction.Add,null,0,request.Date,request.EntryType,request.Description,request.Amount,request.Reference)
+        ]),actor,ct);
+    }
+}

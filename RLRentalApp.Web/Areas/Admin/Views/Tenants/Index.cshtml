@@ -1,0 +1,19 @@
+@model TenantAdminVm
+@{ViewData["Title"]="Tenants"; var f=Model.Form; var selected=Model.Tenants.FirstOrDefault(t=>t.Id==f.Id);}
+<section class="heading"><div><h1>Tenants</h1><p>Manage tenant records without losing their rental history.</p></div><a class="button" asp-action="Index" asp-route-id="0">+ New tenant</a></section>
+<div class="management-grid">
+<section class="card table-wrap"><h2>All tenants</h2><table class="management-table"><thead><tr><th>Name</th><th>Email</th><th>Reference</th><th>Status</th><th></th></tr></thead><tbody>
+@foreach(var t in Model.Tenants){<tr><td>@t.FullName</td><td>@t.Email</td><td>@t.PaymentReference</td><td><span class="status @(t.IsActive?"":"archived")">@(t.IsActive?"Active":"Archived")</span></td><td><a asp-action="Index" asp-route-id="@t.Id">Manage</a></td></tr>}
+</tbody></table></section>
+<div><section class="card"><h2>@(f.Id==0?"New tenant":"Edit tenant")</h2>
+<form asp-action="Save" method="post" class="form-stack"><div asp-validation-summary="All" class="error"></div><input type="hidden" name="Id" value="@f.Id" /><input type="hidden" name="Version" value="@f.Version" />
+<label>Full name<input name="FullName" value="@f.FullName" required maxlength="200" /></label>
+<label>Email<input type="email" name="Email" value="@f.Email" maxlength="200" /></label>
+<label>Phone<input name="Phone" value="@f.Phone" maxlength="50" /></label>
+<label>Payment reference<input name="PaymentReference" value="@f.PaymentReference" maxlength="200" /></label>
+<label>Deposit held (R)<input type="number" name="DepositHeld" min="0" step="0.01" value="@f.DepositHeld.ToString(CultureInfo.InvariantCulture)" required /></label>
+<label>Notes<textarea name="Notes" maxlength="4000">@f.Notes</textarea></label>
+<label>Reason for change<input name="Reason" value="@f.Reason" required maxlength="500" /></label><button>Save tenant</button></form></section>
+@if(selected is not null){<section class="card"><h2>@(selected.IsActive?"Archive tenant":"Restore tenant")</h2><p class="muted">End the tenant's current and future leases before archiving. Their history remains available.</p>
+<form asp-action="Archive" method="post" class="form-stack"><input type="hidden" name="Id" value="@selected.Id" /><input type="hidden" name="Version" value="@selected.Version" /><input type="hidden" name="Archive" value="@(selected.IsActive?"true":"false")" /><label>Reason<input name="Reason" required maxlength="500" /></label><button class="secondary">@(selected.IsActive?"Archive tenant":"Restore tenant")</button></form></section>}
+</div></div>

@@ -22,6 +22,7 @@ builder.Services.AddRentalDataAccess(connection);
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.LoginPath = "/Account/Login";
+    o.AccessDeniedPath = "/Account/Denied";
     o.Cookie.Name = "RLRentalV2.Demo";
     o.Cookie.HttpOnly = true;
     o.SlidingExpiration = true;
@@ -29,6 +30,12 @@ builder.Services.ConfigureApplicationCookie(o =>
 builder.Services.AddAuthorization(o => o.FallbackPolicy = new AuthorizationPolicyBuilder()
     .RequireAuthenticatedUser().Build());
 builder.Services.AddScoped<LedgerManager>();
+builder.Services.AddScoped<PropertyManager>();
+builder.Services.AddScoped<TenantManager>();
+builder.Services.AddScoped<LeaseManager>();
+builder.Services.AddScoped<AdminAuditManager>();
+builder.Services.AddScoped<DashboardManager>();
+builder.Services.AddScoped<BillingSettingsManager>();
 builder.Services.AddScoped<LedgerEditorManager>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<StatementManager>();
@@ -44,5 +51,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets().AllowAnonymous();
 app.MapDefaultEndpoints();
-app.MapControllerRoute("default", "{controller=Ledger}/{action=Index}/{id?}");
+app.MapControllerRoute("areas", "{area:exists}/{controller=Home}/{action=Index}/{id?}");
+app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
 app.Run();

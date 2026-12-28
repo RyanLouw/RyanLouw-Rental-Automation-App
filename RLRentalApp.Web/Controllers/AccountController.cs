@@ -13,11 +13,14 @@ public sealed class AccountController(IAccountService account) : Controller
     [AllowAnonymous, HttpPost]
     public async Task<IActionResult> Login(LoginVm vm)
     {
-        if (await account.SignInAsync(vm.Email, vm.Password)) return RedirectToAction("Index", "Ledger");
+        if (await account.SignInAsync(vm.Email, vm.Password)) return RedirectToAction("Index", "Home");
         vm.Error = "Incorrect email or password.";
         vm.Password = "";
         return View(vm);
     }
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult Denied() => StatusCode(403,"You need an administrator account to access this area.");
 
     [HttpPost]
     public async Task<IActionResult> Logout()

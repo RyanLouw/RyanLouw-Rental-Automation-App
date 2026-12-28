@@ -13,7 +13,7 @@ public sealed class LedgerEditorDataAccess(RentalDbContext db, ILedgerDataAccess
     public async Task<IReadOnlyList<LedgerAuditDto>> GetHistoryAsync(int leaseId, CancellationToken ct) =>
         await db.AuditEntries.AsNoTracking().Where(a => a.LeaseId == leaseId)
             .OrderByDescending(a => a.ChangedAt).ThenByDescending(a => a.Id)
-            .Select(a => new LedgerAuditDto(a.Id, a.LedgerEntryId, a.Action, a.ActorName, a.ChangedAt, a.Reason, a.BeforeJson, a.AfterJson))
+            .Select(a => new LedgerAuditDto(a.Id, a.LedgerEntryId, a.Action, a.ActorName, a.ChangedAt, a.Reason, a.BeforeJson, a.AfterJson, a.LeaseId))
             .ToListAsync(ct);
 
     public async Task<LedgerSaveResultDto> SaveAsync(LedgerEditBatchDto batch, CancellationToken ct)

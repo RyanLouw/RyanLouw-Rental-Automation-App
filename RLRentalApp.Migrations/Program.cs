@@ -41,6 +41,7 @@ internal static class DemoDatabase
             await RunAsync(db, tx, "INSERT INTO v2_demo_bootstrap VALUES (1);");
         }
         await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2LedgerEditing.sql")));
+        await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2Administration.sql")));
         await tx.CommitAsync();
 
         var auth = services.GetRequiredService<AuthDbContext>();
@@ -50,15 +51,23 @@ internal static class DemoDatabase
 
         var users = services.GetRequiredService<UserManager<IdentityUser>>();
         const string email = "demo@rental.local";
-        if (await users.FindByEmailAsync(email) is null)
+        var user = await users.FindByEmailAsync(email);
+        if (user is null)
         {
-            var result = await users.CreateAsync(new IdentityUser
-            {
-                UserName = email, Email = email, EmailConfirmed = true
-            }, "DemoRental!2027");
-            if (!result.Succeeded)
-                throw new InvalidOperationException(string.Join("; ", result.Errors.Select(e => e.Description)));
+            user = new IdentityUser { UserName = email, Email = email, EmailConfirmed = true };
+            EnsureSucceeded(await users.CreateAsync(user, "DemoRental!2027"));
         }
+        var roles = services.GetRequiredService<RoleManager<IdentityRole>>();
+        if (!await roles.RoleExistsAsync("Admin"))
+            EnsureSucceeded(await roles.CreateAsync(new IdentityRole("Admin")));
+        if (!await users.IsInRoleAsync(user,"Admin"))
+            EnsureSucceeded(await users.AddToRoleAsync(user,"Admin"));
+    }
+
+    private static void EnsureSucceeded(IdentityResult result)
+    {
+        if (!result.Succeeded)
+            throw new InvalidOperationException(string.Join("; ", result.Errors.Select(e => e.Description)));
     }
 
     private static async Task RunAsync(NpgsqlConnection db, NpgsqlTransaction tx, string sql)

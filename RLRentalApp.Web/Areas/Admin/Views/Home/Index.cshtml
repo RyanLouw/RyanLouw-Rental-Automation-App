@@ -1,0 +1,8 @@
+@{ViewData["Title"]="Administration";}
+<section class="heading"><div><h1>Administration</h1><p>Maintain rental records and control the complete transaction history.</p></div><a class="button secondary" asp-area="" asp-controller="Home" asp-action="Index">Monthly dashboard</a></section>
+<div class="section-grid">
+@foreach(var item in new[]{("Properties","Properties","Add, edit, archive or restore properties."),("Tenants","Tenants","Manage tenant contact details, references and deposits."),("Leases","Contracts","Start leases, end or extend contracts and manage rent rates."),("Ledger","Full tenant ledger","Edit, add or remove transactions across the full contract history; save together."),("Audit","Audit history","Review recorded administration and transaction changes."),("Settings","Billing settings","View the current rent due day, interest and late fee.")})
+{
+  <section class="card admin-tile"><h2>@item.Item2</h2><p>@item.Item3</p><a asp-controller="@item.Item1" asp-action="Index" class="button">Open @item.Item2.ToLowerInvariant()</a></section>
+}
+</div>
