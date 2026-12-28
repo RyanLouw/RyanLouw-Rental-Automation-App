@@ -1,17 +1,20 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-// Use local PostgreSQL connection string instead of Docker Postgres
-var rentalDb = builder.AddConnectionString("rentaldb");
+// This database is exclusively for local development. No production connection is accepted.
+var postgres = builder.AddPostgres("postgres").WithDataVolume();
+var database = postgres.AddDatabase("rentaldb", "rentaldb_v2_demo");
 
-// Migration project
 var migrations = builder.AddProject<Projects.RLRentalApp_Migrations>("database-migrations")
-    .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
-    .WithReference(rentalDb);
+    .WithReference(database)
+    .WaitFor(database)
+    .WithEnvironment("DOTNET_ENVIRONMENT", "Development")
+    .WithEnvironment("RentalDemo__Enabled", "true");
 
-// Web project
 builder.AddProject<Projects.RLRentalApp_Web>("web")
-    .WithExplicitStart()
-    .WithReference(rentalDb);
-    
+    .WithReference(database)
+    .WaitForCompletion(migrations)
+    .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
+    .WithEnvironment("RentalDemo__Enabled", "true")
+    .WithHttpHealthCheck("/health");
 
 await builder.Build().RunAsync();

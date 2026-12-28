@@ -1,111 +1,71 @@
-using Database.Migrations;
-using FluentMigrator.Runner;
-using FluentMigrator.Runner.Initialization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Serilog;
+using Npgsql;
+using RLRentalApp.DataAccess;
+using RLRentalApp.DataAccess.Contexts;
+using RLRentalApp.ServiceDefaults;
 
-namespace RLRentalApp.DbMigration;
+var builder = Host.CreateApplicationBuilder(args);
+builder.AddServiceDefaults();
 
-public static class Program
+var connection = builder.Configuration.GetConnectionString("rentaldb")
+    ?? throw new InvalidOperationException("Start the Aspire AppHost to supply the demo database.");
+var databaseName = new NpgsqlConnectionStringBuilder(connection).Database;
+if (!builder.Environment.IsDevelopment() || !builder.Configuration.GetValue<bool>("RentalDemo:Enabled")
+    || databaseName != "rentaldb_v2_demo")
+    throw new InvalidOperationException("Demo bootstrap can only run against the Aspire development database.");
+
+builder.Services.AddRentalDataAccess(connection);
+using var host = builder.Build();
+await using var scope = host.Services.CreateAsyncScope();
+await DemoDatabase.InitializeAsync(connection, scope.ServiceProvider);
+Console.WriteLine("Demo database ready.");
+
+internal static class DemoDatabase
 {
-    private sealed record MigratorTag(string ConnectionKey, string Tag);
-
-    private static readonly MigratorTag[] MigratorTags =
-    [
-        new("rentaldb", TagNames.Rental)
-    ];
-
-    public static int Main(string[] args)
+    public static async Task InitializeAsync(string connection, IServiceProvider services)
     {
-        try
+        await using var db = new NpgsqlConnection(connection);
+        await db.OpenAsync();
+        await using var tx = await db.BeginTransactionAsync();
+        await RunAsync(db, tx, "CREATE TABLE IF NOT EXISTS v2_demo_bootstrap (id integer PRIMARY KEY);");
+        await using var marker = new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM v2_demo_bootstrap WHERE id = 1);", db, tx);
+        if ((bool)(await marker.ExecuteScalarAsync())!)
         {
-            Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+            await tx.CommitAsync();
+        }
+        else
+        {
+            await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "Baseline.sql")));
+            await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "DemoSeed.sql")));
+            await RunAsync(db, tx, "INSERT INTO v2_demo_bootstrap VALUES (1);");
+            await tx.CommitAsync();
+        }
 
-            Console.WriteLine("Starting database migration runner.");
-            Log.Information("Starting DB migration runner");
+        var auth = services.GetRequiredService<AuthDbContext>();
+        await using var identityExists = new NpgsqlCommand("SELECT to_regclass('public.\"AspNetUsers\"') IS NOT NULL;", db);
+        if (!(bool)(await identityExists.ExecuteScalarAsync())!)
+            await auth.Database.ExecuteSqlRawAsync(auth.Database.GenerateCreateScript());
 
-            var configSettings = new ConfigurationBuilder()
-                .SetBasePath(AppContext.BaseDirectory)
-                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: true)
-                .AddEnvironmentVariables()
-                .Build();
-
-            foreach (var tag in MigratorTags)
+        var users = services.GetRequiredService<UserManager<IdentityUser>>();
+        const string email = "demo@rental.local";
+        if (await users.FindByEmailAsync(email) is null)
+        {
+            var result = await users.CreateAsync(new IdentityUser
             {
-                Log.Information("Running migrations for ConnectionKey: {ConnectionKey}, Tag: {Tag}", tag.ConnectionKey, tag.Tag);
-
-                var serviceProvider = CreateServices(tag, configSettings);
-
-                using var scope = serviceProvider.CreateScope();
-                MigrateUp(scope.ServiceProvider);
-
-                Console.WriteLine($"Finished migrations for '{tag.ConnectionKey}'.");
-                Log.Information("Finished migrations for {ConnectionKey}", tag.ConnectionKey);
-            }
-
-            Console.WriteLine("All database migrations completed successfully.");
-            Log.Information("✅ All migrations completed successfully");
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            // Serilog may not have a sink configured in production. Always write the
-            // exception to stderr so a one-shot deployment can report the actual cause.
-            Console.Error.WriteLine("Database migration runner failed:");
-            Console.Error.WriteLine(ex);
-            Log.Error(ex, "❌ Migration runner failed");
-            return 1;
-        }
-        finally
-        {
-            Log.CloseAndFlush();
+                UserName = email, Email = email, EmailConfirmed = true
+            }, "DemoRental!2027");
+            if (!result.Succeeded)
+                throw new InvalidOperationException(string.Join("; ", result.Errors.Select(e => e.Description)));
         }
     }
 
-    private static IServiceProvider CreateServices(MigratorTag migratorTag, IConfigurationRoot config)
+    private static async Task RunAsync(NpgsqlConnection db, NpgsqlTransaction tx, string sql)
     {
-        var builder = Host.CreateApplicationBuilder();
-
-
-        builder.Configuration.AddConfiguration(config);
-
-        Log.Logger = new LoggerConfiguration()
-            .ReadFrom.Configuration(builder.Configuration)
-            .Enrich.FromLogContext()
-            .CreateLogger();
-
-
-
-        var connection = builder.Configuration.GetConnectionString(migratorTag.ConnectionKey);
-
-        if (string.IsNullOrWhiteSpace(connection))
-            throw new InvalidOperationException(
-                $"Connection string '{migratorTag.ConnectionKey}' not found. " +
-                $"In Aspire, this must match the database resource name (e.g. 'rentaldb').");
-
-        builder.Services
-            .AddFluentMigratorCore()
-            .ConfigureRunner(rb =>
-            {
-                rb.AddPostgres()
-                  .WithGlobalConnectionString(connection)
-                  .ScanIn(typeof(Program).Assembly).For.Migrations();
-            })
-            .AddLogging(lb => lb.AddFluentMigratorConsole())
-            .Configure<RunnerOptions>(opt =>
-            {
-
-                opt.Tags = new[] { migratorTag.Tag };
-            });
-
-        return builder.Services.BuildServiceProvider(validateScopes: true);
-    }
-
-    private static void MigrateUp(IServiceProvider services)
-    {
-        var runner = services.GetRequiredService<IMigrationRunner>();
-        runner.MigrateUp();
+        await using var command = new NpgsqlCommand(sql, db, tx);
+        await command.ExecuteNonQueryAsync();
     }
 }

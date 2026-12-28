@@ -1,0 +1,54 @@
+@model StatementVm
+@{ ViewData["Title"] = "Statement preview";
+   var statement = Model.Statement;
+   var culture = CultureInfo.GetCultureInfo("en-ZA");
+   string Money(decimal number) => number.ToString("N2", culture);
+}
+<section class="heading">
+  <div><a asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@statement.Lease.Id">← Tenant ledger</a>
+    <h1>Statement preview</h1><p>@statement.Lease.PropertyName — @statement.Lease.TenantName</p></div>
+  <a class="button" asp-action="Download" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-includeNextRent="@Model.IncludeNextRent">Download draft PDF</a>
+</section>
+<section class="card filters">
+  <form method="get">
+    <input type="hidden" name="leaseId" value="@statement.Lease.Id" />
+    <label for="month">Processing month</label>
+    <input id="month" type="month" name="month" value="@statement.PeriodStart.ToString("yyyy-MM")" />
+    <label for="includeNextRent">Next month's rent</label>
+    <select id="includeNextRent" name="includeNextRent">
+      <option value="true" selected="@Model.IncludeNextRent">Include if applicable</option>
+      <option value="false" selected="@(!Model.IncludeNextRent)">Exclude projected rent</option>
+    </select>
+    <button>Refresh</button>
+  </form>
+</section>
+@foreach (var warning in statement.Warnings) { <p class="notice">@warning</p> }
+<section class="card table-wrap">
+  <div class="statement-head"><div><h2>Statement — @statement.DueDate.ToString("MMMM yyyy")</h2><p>@statement.Lease.TenantName | @statement.Lease.PropertyName</p></div><span class="draft">Draft</span></div>
+  <table>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Amount (R)</th><th class="num">Balance (R)</th></tr></thead>
+    <tbody>
+      <tr><td>@statement.PeriodStart.ToString("dd/MM/yyyy")</td><td>Balance brought forward</td><td></td><td class="num">@Money(statement.OpeningBalance)</td></tr>
+      @foreach(var row in statement.Rows)
+      {
+        <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><td>@row.Description @if(row.IsProjected){<span class="draft">Projected</span>}</td><td class="num @(row.Amount<0?"credit":"")">@Money(row.Amount)</td><td class="num">@Money(row.Balance)</td></tr>
+      }
+    </tbody>
+  </table>
+  <div class="total"><span>Amount payable by @statement.DueDate.ToString("dd MMM yyyy")</span><strong>R @Money(statement.Total)</strong></div>
+</section>
+<section class="card table-wrap">
+  <h2>Interest preview</h2>
+  <p>23% annual simple interest on the posted net balance at the 4th, reduced by subsequent payments through month-end. Not posted or included in the statement.</p>
+  <table>
+    <thead><tr><th>From</th><th>To</th><th class="num">Days</th><th class="num">Overdue (R)</th><th class="num">Interest (R)</th></tr></thead>
+    <tbody>
+      @foreach (var period in Model.Interest.Periods)
+      {
+        <tr><td>@period.From.ToString("dd/MM/yyyy")</td><td>@period.To.ToString("dd/MM/yyyy")</td><td class="num">@period.Days</td><td class="num">@Money(period.Principal)</td><td class="num">@Money(period.Interest)</td></tr>
+      }
+    </tbody>
+  </table>
+  <div class="total"><span>Suggested interest (rounded after summing)</span><strong>R @Money(Model.Interest.Total)</strong></div>
+  <p class="muted">Preview only. Fee eligibility, prior interest adjustments and approval/posting are not enabled in this build.</p>
+</section>

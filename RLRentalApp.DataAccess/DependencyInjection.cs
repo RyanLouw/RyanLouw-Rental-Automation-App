@@ -1,0 +1,23 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using RLRentalApp.Core.Interfaces;
+using RLRentalApp.DataAccess.Contexts;
+using RLRentalApp.DataAccess.Identity;
+using RLRentalApp.DataAccess.Repositories;
+
+namespace RLRentalApp.DataAccess;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddRentalDataAccess(this IServiceCollection services, string connection)
+    {
+        services.AddDbContext<RentalDbContext>(o => o.UseNpgsql(connection));
+        services.AddDbContext<AuthDbContext>(o => o.UseNpgsql(connection));
+        services.AddIdentity<IdentityUser, IdentityRole>()
+            .AddEntityFrameworkStores<AuthDbContext>().AddDefaultTokenProviders();
+        services.AddScoped<ILedgerDataAccess, LedgerDataAccess>();
+        services.AddScoped<IAccountService, IdentityAccountService>();
+        return services;
+    }
+}

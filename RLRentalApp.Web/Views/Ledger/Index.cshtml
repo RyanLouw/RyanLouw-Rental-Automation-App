@@ -1,0 +1,46 @@
+@model LedgerVm
+@{ ViewData["Title"] = "Tenant ledger";
+   var culture = CultureInfo.GetCultureInfo("en-ZA");
+   string Money(decimal number) => number.ToString("N2", culture);
+}
+<section class="heading">
+  <div><h1>Tenant ledger</h1><p>Full transaction history for the selected lease.</p></div>
+  @if (Model.SelectedLease is not null)
+  {
+    <a class="button" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@Model.SelectedLease.Id">Prepare statement</a>
+  }
+</section>
+<section class="card filters">
+  <form method="get">
+    <label for="leaseId">Property / tenant / lease</label>
+    <select id="leaseId" name="leaseId">
+      @foreach (var lease in Model.Leases)
+      {
+        <option value="@lease.Id" selected="@(lease.Id == Model.SelectedLease?.Id)">@lease.PropertyName — @lease.TenantName (@lease.StartDate.ToString("MMM yyyy"))</option>
+      }
+    </select>
+    <button>Load ledger</button>
+  </form>
+</section>
+@if (Model.SelectedLease is not null)
+{
+  <section class="summary">
+    <div class="card metric"><span>Tenant</span><strong>@Model.SelectedLease.TenantName</strong><small>@Model.SelectedLease.PropertyName</small></div>
+    <div class="card metric"><span>Opening balance</span><strong>R @Money(Model.OpeningBalance)</strong></div>
+    <div class="card metric"><span>Current ledger total</span><strong>R @Money(Model.ClosingBalance)</strong></div>
+  </section>
+  <section class="card table-wrap">
+    <h2>All transactions <span class="muted">(@Model.Rows.Count)</span></h2>
+    <table>
+      <thead><tr><th>Date</th><th>ID</th><th>Description</th><th class="num">Amount (R)</th><th class="num">Balance (R)</th></tr></thead>
+      <tbody>
+      @foreach (var row in Model.Rows)
+      {
+        <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><td class="muted">@row.Id</td><td>@row.Description</td><td class="num @(row.Amount<0 ? "credit":"")">@Money(row.Amount)</td><td class="num">@Money(row.Balance)</td></tr>
+      }
+      </tbody>
+    </table>
+    <p class="muted">Read-only in this foundation build. Batch editing, deletion and audit logging are the next ledger workflow.</p>
+  </section>
+}
+else { <p class="card">No leases found.</p> }
