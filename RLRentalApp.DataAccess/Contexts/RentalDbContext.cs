@@ -3,7 +3,7 @@ using RLRentalApp.DataAccess.Entities;
 
 namespace RLRentalApp.DataAccess.Contexts;
 
-/// <summary>Maps existing tables for read-only V2 queries. Never runs automatic migrations.</summary>
+/// <summary>Maps existing ledger tables and additive V2 audit columns. Never runs automatic migrations.</summary>
 public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) : DbContext(options)
 {
     internal DbSet<PropertyEntity> Properties => Set<PropertyEntity>();
@@ -12,6 +12,8 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
     internal DbSet<LedgerEntryEntity> LedgerEntries => Set<LedgerEntryEntity>();
     internal DbSet<RentRateEntity> RentRates => Set<RentRateEntity>();
     internal DbSet<BillingSettingsEntity> BillingSettings => Set<BillingSettingsEntity>();
+    internal DbSet<ManualEntryEntity> ManualEntries => Set<ManualEntryEntity>();
+    internal DbSet<LedgerAuditEntity> AuditEntries => Set<LedgerAuditEntity>();
 
     protected override void OnModelCreating(ModelBuilder m)
     {
@@ -28,12 +30,15 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.ToTable("property"); e.HasKey(x => x.Id);
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.Name).HasColumnName("name");
+            e.Property(x => x.AddressLine1).HasColumnName("address_line1");
+            e.Property(x => x.AddressLine2).HasColumnName("address_line2");
         });
         m.Entity<TenantEntity>(e =>
         {
             e.ToTable("tenant"); e.HasKey(x => x.Id);
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.FullName).HasColumnName("full_name");
+            e.Property(x => x.PaymentReference).HasColumnName("payment_reference");
             e.Property(x => x.CurrentAmountOutstanding).HasColumnName("current_amount_outstanding").HasPrecision(12, 2);
         });
         m.Entity<LeaseEntity>(e =>
@@ -55,6 +60,38 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.Property(x => x.Description).HasColumnName("description");
             e.Property(x => x.Amount).HasColumnName("amount").HasPrecision(12, 2);
             e.Property(x => x.SourceTable).HasColumnName("source_table");
+            e.Property(x => x.SourceId).HasColumnName("source_id");
+            e.Property(x => x.PropertyId).HasColumnName("property_id");
+            e.Property(x => x.TenantId).HasColumnName("tenant_id");
+            e.Property(x => x.Reference).HasColumnName("v2_reference");
+            e.Property(x => x.Version).HasColumnName("v2_version").IsConcurrencyToken();
+            e.Property(x => x.DeletedAt).HasColumnName("v2_deleted_at").HasColumnType("timestamp with time zone");
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp without time zone");
+        });
+        m.Entity<ManualEntryEntity>(e =>
+        {
+            e.ToTable("manual_statement_entry"); e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.LeaseId).HasColumnName("lease_id");
+            e.Property(x => x.EntryDate).HasColumnName("entry_date");
+            e.Property(x => x.EntryType).HasColumnName("entry_type");
+            e.Property(x => x.Description).HasColumnName("description");
+            e.Property(x => x.Amount).HasColumnName("amount").HasPrecision(12, 2);
+            e.Property(x => x.Notes).HasColumnName("notes");
+        });
+        m.Entity<LedgerAuditEntity>(e =>
+        {
+            e.ToTable("v2_ledger_audit"); e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.LeaseId).HasColumnName("lease_id");
+            e.Property(x => x.LedgerEntryId).HasColumnName("ledger_entry_id");
+            e.Property(x => x.Action).HasColumnName("action");
+            e.Property(x => x.ActorId).HasColumnName("actor_id");
+            e.Property(x => x.ActorName).HasColumnName("actor_name");
+            e.Property(x => x.ChangedAt).HasColumnName("changed_at");
+            e.Property(x => x.Reason).HasColumnName("reason");
+            e.Property(x => x.BeforeJson).HasColumnName("before_json").HasColumnType("jsonb");
+            e.Property(x => x.AfterJson).HasColumnName("after_json").HasColumnType("jsonb");
         });
         m.Entity<RentRateEntity>(e =>
         {

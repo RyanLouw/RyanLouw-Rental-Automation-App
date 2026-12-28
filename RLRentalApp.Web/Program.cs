@@ -29,6 +29,8 @@ builder.Services.ConfigureApplicationCookie(o =>
 builder.Services.AddAuthorization(o => o.FallbackPolicy = new AuthorizationPolicyBuilder()
     .RequireAuthenticatedUser().Build());
 builder.Services.AddScoped<LedgerManager>();
+builder.Services.AddScoped<LedgerEditorManager>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<StatementManager>();
 builder.Services.AddSingleton<LedgerCalculationService>();
 builder.Services.AddSingleton<StatementCalculationService>();

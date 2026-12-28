@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddIdentity<IdentityUser, IdentityRole>()
             .AddEntityFrameworkStores<AuthDbContext>().AddDefaultTokenProviders();
         services.AddScoped<ILedgerDataAccess, LedgerDataAccess>();
+        services.AddScoped<ILedgerEditorDataAccess, LedgerEditorDataAccess>();
         services.AddScoped<IBillingSettingsDataAccess, BillingSettingsDataAccess>();
         services.AddScoped<IAccountService, IdentityAccountService>();
         return services;

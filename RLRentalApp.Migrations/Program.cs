@@ -34,17 +34,14 @@ internal static class DemoDatabase
         await RunAsync(db, tx, "CREATE TABLE IF NOT EXISTS v2_demo_bootstrap (id integer PRIMARY KEY);");
         await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2Settings.sql")));
         await using var marker = new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM v2_demo_bootstrap WHERE id = 1);", db, tx);
-        if ((bool)(await marker.ExecuteScalarAsync())!)
-        {
-            await tx.CommitAsync();
-        }
-        else
+        if (!(bool)(await marker.ExecuteScalarAsync())!)
         {
             await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "Baseline.sql")));
             await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "DemoSeed.sql")));
             await RunAsync(db, tx, "INSERT INTO v2_demo_bootstrap VALUES (1);");
-            await tx.CommitAsync();
         }
+        await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2LedgerEditing.sql")));
+        await tx.CommitAsync();
 
         var auth = services.GetRequiredService<AuthDbContext>();
         await using var identityExists = new NpgsqlCommand("SELECT to_regclass('public.\"AspNetUsers\"') IS NOT NULL;", db);

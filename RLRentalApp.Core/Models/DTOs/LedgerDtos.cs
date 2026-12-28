@@ -1,8 +1,8 @@
 namespace RLRentalApp.Core.Models.DTOs;
 
 public sealed record LeaseDto(int Id, int TenantId, string TenantName, string PropertyName,
-    DateOnly StartDate, DateOnly? EndDate, decimal OpeningOutstanding);
-public sealed record LedgerEntryDto(long Id, DateOnly Date, string EntryType, string Description, decimal Amount, string SourceTable);
+    DateOnly StartDate, DateOnly? EndDate, decimal OpeningOutstanding, string? PropertyAddress = null, string? PaymentReference = null);
+public sealed record LedgerEntryDto(long Id, DateOnly Date, string EntryType, string Description, decimal Amount, string SourceTable, string? Reference = null, int Version = 0);
 public sealed record RentRateDto(DateOnly EffectiveFrom, decimal Amount);
 public sealed record LeaseLedgerDto(LeaseDto Lease, IReadOnlyList<LedgerEntryDto> Entries, IReadOnlyList<RentRateDto> RentRates);
 public sealed record StatementRowDto(long? Id, DateOnly Date, string Description, decimal Amount, decimal Balance, bool IsProjected = false);

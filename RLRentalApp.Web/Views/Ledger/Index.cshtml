@@ -1,13 +1,16 @@
 @model LedgerVm
+@using System.Text.Json
 @{ ViewData["Title"] = "Tenant ledger";
    var culture = CultureInfo.GetCultureInfo("en-ZA");
    string Money(decimal number) => number.ToString("N2", culture);
+   var month = Context.Request.Query["month"].ToString();
+   var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 }
 <section class="heading">
-  <div><h1>Tenant ledger</h1><p>Full transaction history for the selected lease.</p></div>
+  <div><h1>Tenant ledger</h1><p>Capture transactions and manage the full lease history.</p></div>
   @if (Model.SelectedLease is not null)
   {
-    <a class="button" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@Model.SelectedLease.Id">Prepare statement</a>
+    <a class="button ledger-leave" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@Model.SelectedLease.Id" asp-route-month="@month">Prepare statement</a>
   }
 </section>
 <section class="card filters">
@@ -27,20 +30,58 @@
   <section class="summary">
     <div class="card metric"><span>Tenant</span><strong>@Model.SelectedLease.TenantName</strong><small>@Model.SelectedLease.PropertyName</small></div>
     <div class="card metric"><span>Opening balance</span><strong>R @Money(Model.OpeningBalance)</strong></div>
-    <div class="card metric"><span>Current ledger total</span><strong>R @Money(Model.ClosingBalance)</strong></div>
+    <div class="card metric"><span id="balance-label">Current ledger total</span><strong id="ledger-total">R @Money(Model.ClosingBalance)</strong></div>
   </section>
-  <section class="card table-wrap">
-    <h2>All transactions <span class="muted">(@Model.Rows.Count)</span></h2>
-    <table>
-      <thead><tr><th>Date</th><th>ID</th><th>Description</th><th class="num">Amount (R)</th><th class="num">Balance (R)</th></tr></thead>
-      <tbody>
-      @foreach (var row in Model.Rows)
+  <section class="card" id="ledger-editor" data-lease-id="@Model.SelectedLease.Id" data-opening="@Model.OpeningBalance.ToString(CultureInfo.InvariantCulture)" data-save-url="@Url.Action("Save","Ledger")">
+    <div class="ledger-toolbar">
+      <div><h2>All transactions <span class="muted" id="row-count">(@Model.Rows.Count)</span></h2>
+      <p class="muted">Enter amounts directly in the grid. Payments are automatically credits.</p></div>
+      <div class="action-group">
+        <button type="button" id="add-payment">+ Payment</button>
+        <button type="button" id="add-service">+ Service</button>
+        <button type="button" class="secondary" id="add-rent">+ Rent</button>
+        <button type="button" class="secondary" id="add-other">+ Other</button>
+      </div>
+    </div>
+    <div class="ledger-filters">
+      <label>Search <input id="ledger-search" type="search" placeholder="Date, description, ID, reference" /></label>
+      <label>From <input id="filter-from" type="date" /></label>
+      <label>To <input id="filter-to" type="date" /></label>
+      <button type="button" class="secondary" id="clear-filters">Clear filters</button>
+    </div>
+    <div class="table-wrap ledger-table">
+      <table id="transactions">
+        <thead><tr><th>Date</th><th>ID</th><th>Type</th><th>Description</th><th>Reference / note</th><th class="num">Amount (R)</th><th class="num">Balance (R)</th><th>Action</th></tr></thead>
+        <tbody id="ledger-body"></tbody>
+      </table>
+    </div>
+    <div class="ledger-save">
+      @Html.AntiForgeryToken()
+      <label for="change-reason">Reason for changes <input id="change-reason" maxlength="500" placeholder="e.g. captured payment from bank statement" /></label>
+      <span id="pending-count" class="muted">No unsaved changes</span>
+      <button type="button" id="discard-changes" class="secondary" disabled>Discard</button>
+      <button type="button" id="save-ledger" disabled>Save all changes</button>
+    </div>
+    <p id="save-status" role="status" aria-live="polite"></p>
+    <noscript><p class="notice">Enable JavaScript to use the editable ledger.</p></noscript>
+  </section>
+  <section class="card table-wrap" id="audit-history">
+    <h2>Audit history <span class="muted">(@Model.AuditHistory.Count)</span></h2>
+    @if (Model.AuditHistory.Count == 0) { <p class="muted">No changes have been recorded yet.</p> }
+    else
+    {
+      <table><thead><tr><th>Changed (SAST)</th><th>Transaction</th><th>Action</th><th>User</th><th>Reason</th><th>Details</th></tr></thead><tbody>
+      @foreach (var item in Model.AuditHistory)
       {
-        <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><td class="muted">@row.Id</td><td>@row.Description</td><td class="num @(row.Amount<0 ? "credit":"")">@Money(row.Amount)</td><td class="num">@Money(row.Balance)</td></tr>
+        <tr><td>@item.ChangedAt.ToOffset(TimeSpan.FromHours(2)).ToString("dd/MM/yyyy HH:mm:ss")</td><td>@item.LedgerEntryId</td><td>@item.Action</td><td>@item.Actor</td><td>@item.Reason</td><td><details><summary>Before / after</summary>
+          <strong>Before</strong><pre class="audit-json">@(item.BeforeJson ?? "New transaction")</pre>
+          <strong>After</strong><pre class="audit-json">@(item.AfterJson ?? "Deleted transaction")</pre>
+        </details></td></tr>
       }
-      </tbody>
-    </table>
-    <p class="muted">Read-only in this foundation build. Batch editing, deletion and audit logging are the next ledger workflow.</p>
+      </tbody></table>
+    }
   </section>
+  <script id="ledger-data" type="application/json">@Html.Raw(JsonSerializer.Serialize(Model.Entries,json))</script>
+  <script src="~/js/ledger-editor.js" asp-append-version="true" defer></script>
 }
 else { <p class="card">No leases found.</p> }

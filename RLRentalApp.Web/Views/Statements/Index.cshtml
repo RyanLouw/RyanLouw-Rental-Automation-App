@@ -7,7 +7,12 @@
 <section class="heading">
   <div><a asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@statement.Lease.Id">← Tenant ledger</a>
     <h1>Statement preview</h1><p>@statement.Lease.PropertyName — @statement.Lease.TenantName</p></div>
-  <a class="button" asp-action="Download" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-includeNextRent="@Model.IncludeNextRent">Download draft PDF</a>
+  <div class="action-group">
+  <a class="button secondary" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-add="Payment">+ Payment</a>
+  <a class="button secondary" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-add="Service">+ Service</a>
+  <a class="button secondary" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-add="Rent">+ Rent</a>
+  <a class="button secondary" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-add="Adjustment">+ Other</a>
+  <a class="button" asp-action="Download" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-includeNextRent="@Model.IncludeNextRent">Download draft PDF</a></div>
 </section>
 <section class="card filters">
   <form method="get">
