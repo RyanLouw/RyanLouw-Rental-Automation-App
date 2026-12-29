@@ -12,7 +12,9 @@
   <a class="button secondary" asp-controller="Home" asp-action="Capture" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-type="Service">+ Service</a>
   <a class="button secondary" asp-controller="Home" asp-action="Capture" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-type="Rent">+ Rent</a>
   <a class="button secondary" asp-controller="Home" asp-action="Capture" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-type="Adjustment">+ Other</a>
-  <a class="button" asp-action="Download" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-includeNextRent="@Model.IncludeNextRent">Download draft PDF</a></div>
+  <a class="button" asp-action="Download" asp-route-leaseId="@statement.Lease.Id" asp-route-month="@statement.PeriodStart.ToString("yyyy-MM")" asp-route-includeNextRent="@Model.IncludeNextRent">Download draft PDF</a>
+  @if(User.IsInRole("Admin")){<form asp-action="Archive" method="post"><input type="hidden" name="leaseId" value="@statement.Lease.Id" /><input type="hidden" name="month" value="@statement.PeriodStart.ToString("yyyy-MM")" /><input type="hidden" name="includeNextRent" value="@Model.IncludeNextRent.ToString().ToLowerInvariant()" /><button class="secondary">Archive draft PDF</button></form>}
+  </div>
 </section>
 <section class="card filters">
   <form method="get">

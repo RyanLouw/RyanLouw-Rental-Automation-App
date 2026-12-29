@@ -20,6 +20,8 @@ public static class DependencyInjection
         services.AddScoped<LedgerCaptureWriter>();
         services.AddScoped<TaxDataAccess>();
         services.AddScoped<ITaxDataAccess>(sp=>sp.GetRequiredService<TaxDataAccess>());
+        services.AddScoped<DocumentStorageDataAccess>();
+        services.AddScoped<IDocumentStorageDataAccess>(sp=>sp.GetRequiredService<DocumentStorageDataAccess>());
         services.AddScoped<IDocumentImportDataAccess,DocumentImportDataAccess>();
         services.AddScoped<IPropertyAdminDataAccess, PropertyAdminDataAccess>();
         services.AddScoped<ITenantAdminDataAccess, TenantAdminDataAccess>();

@@ -42,6 +42,15 @@ builder.Services.AddScoped<LeaseManager>();
 builder.Services.AddScoped<AdminAuditManager>();
 builder.Services.AddScoped<DashboardManager>();
 builder.Services.AddScoped<DocumentImportManager>();
+builder.Services.AddScoped<DocumentStorageManager>();
+builder.Services.AddDataProtection();
+// The OAuth callback URL carries a short-lived authorization code; do not log request URLs.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
+builder.Services.AddHttpClient<GoogleDriveClient>(client=>client.Timeout=TimeSpan.FromSeconds(90))
+    .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false})
+    .RemoveAllLoggers();
+builder.Services.AddScoped<DriveAuthorizationService>();
+builder.Services.AddHostedService<DriveUploadWorker>();
 builder.Services.AddScoped<TaxManager>();
 builder.Services.AddSingleton<TaxReportPdfService>();
 builder.Services.AddSingleton<DocumentExtractionService>();

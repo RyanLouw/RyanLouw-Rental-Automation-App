@@ -1,0 +1,35 @@
+@model RLRentalApp.Core.Models.ViewModels.StoragePageVm
+@{ViewData["Title"]="Document storage";}
+<section class="heading"><div><h1>Document storage</h1><p>Central Google Drive connection, independent of application login.</p></div></section>
+<section class="card">
+<h2>Google Drive</h2>
+@if(Model.Connection is not null)
+{
+    <p><strong>Connected account:</strong> @Model.Connection.Email</p>
+    <p><a href="https://drive.google.com/drive/folders/@Uri.EscapeDataString(Model.Connection.RootId)" target="_blank" rel="noopener noreferrer">@Model.Connection.RootName</a></p>
+    <form asp-action="Disconnect" method="post"><button class="secondary">Disconnect</button></form>
+}
+else{<p>Local storage — original PDFs remain in the demo database. No Google login is required.</p>}
+@if(!Model.Configured){<p class="notice">External uploads are disabled or OAuth credentials are missing. Configure Google Drive on the server to enable connection.</p>}
+else
+{
+    <form asp-action="Connect" method="post" class="form-stack">
+    <label>Root folder name<input name="rootName" value="@(Model.Connection?.RootName??"Rental Management")" maxlength="100" required /></label>
+    <p>Google will ask an administrator to authorize the central account. The app creates or reuses its own folder; it does not access unrelated Drive files. Confirmed imports will be copied there automatically.</p>
+    <button>@(Model.Connection is null?"Connect Google Drive":"Reconnect / change folder")</button>
+    </form>
+}
+</section>
+<section class="card table-wrap"><h2>Document archive</h2><p class="muted">Latest 200 documents. Local originals are retained when uploads fail. Documents queued for a previous account or folder require that same connection.</p>
+<table><thead><tr><th>Property</th><th>Month</th><th>Category</th><th>PDF</th><th>Status</th><th>Attempts</th><th>Action</th></tr></thead><tbody>
+@foreach(var job in Model.Jobs)
+{
+    <tr><td>@job.PropertyName</td><td>@job.Month.ToString("yyyy-MM")</td><td>@job.Category</td>
+    <td><a asp-area="" asp-controller="Imports" asp-action="Download" asp-route-id="@job.SourceFileId">@job.FileName</a></td>
+    <td>@job.Status @if(job.Error is not null){<div class="muted">@job.Error</div>}</td><td>@job.Attempts</td>
+    <td>@if(job.ExternalId is not null){<a href="https://drive.google.com/open?id=@Uri.EscapeDataString(job.ExternalId)" target="_blank" rel="noopener noreferrer">Open in Drive</a>}
+    else if(Model.Configured&&Model.Connection is not null&&(job.Status=="LocalStored"||job.Status=="Failed")){<form asp-action="Queue" method="post"><input type="hidden" name="id" value="@job.Id" /><button class="secondary">@(job.Status=="Failed"?"Retry":"Upload to Drive")</button></form>}</td></tr>
+}
+</tbody></table>
+@if(Model.Jobs.Count==0){<p>No documents archived yet. Confirm a PDF import or archive a statement.</p>}
+</section>

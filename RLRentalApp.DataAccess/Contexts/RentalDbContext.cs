@@ -22,6 +22,8 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
     protected override void OnModelCreating(ModelBuilder m)
     {
         DocumentImportMappings.Configure(m);
+        m.Entity<DriveConnectionEntity>().ToTable("v2_drive_connection").HasKey(x=>x.Id);
+        m.Entity<StorageJobEntity>().ToTable("v2_document_storage").HasKey(x=>x.Id);
         m.Entity<BillingSettingsEntity>(e =>
         {
             e.ToTable("v2_billing_settings"); e.HasKey(x => x.Id);

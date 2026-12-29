@@ -255,3 +255,17 @@ assert "Tax record saved" in taxpage and "Manual owner expense" in taxpage
 audit=get("/Admin/Audit").decode()
 assert "Smoke PDF owner expenses" in audit and "Smoke PDF payments" in audit and "Smoke manual tax" in audit
 print("PDF review/import, different references, deduplication, separate service and tax records, original PDF and tax report passed.")
+
+storage=get("/Admin/Integrations").decode()
+assert "External uploads are disabled" in storage and "LocalStored" in storage
+assert storage.count("LocalStored")==2, "Bank and shared service/tax PDF should have one archive each"
+assert "Bank statements" in storage and "Supplier invoices" in storage
+statement=get(f"/Statements?leaseId=1&month={month}").decode()
+statement=post("/Statements/Archive",statement,{"leaseId":1,"month":month,"includeNextRent":"true"})
+assert "PDF archived locally" in statement
+taxpage=post("/Tax/Archive",taxpage,{"propertyId":1,"from":month,"to":month})
+assert "PDF archived locally" in taxpage
+storage=get("/Admin/Integrations").decode()
+assert storage.count("LocalStored")==4 and "DRAFT.pdf" in storage and "Tax-Report-" in storage
+assert "Document storage" in storage
+print("Local archive, PDF deduplication, explicit statement/tax archives and credential-free demo passed.")

@@ -77,3 +77,58 @@ real anonymized statements are needed to verify layouts and add configurable tem
 5. Settings editor, late-fee and interest policies and approved ledger posting with audit and non-duplicating accrual.
 6. Configurable central sender, email logs, test send, retry and manual approval; Google Drive.
 7. Expanded tax report summaries and exports, user/role management UI and full production compatibility testing.
+
+### Central Google Drive document archive
+
+In the demo, open **Administration → Document storage**. No Google login or
+credentials are required to run it. Confirmed bank and supplier PDF imports
+retain their original bytes in PostgreSQL and create a local archive entry in
+the same database transaction. The same supplier PDF reviewed for services
+and tax in the same property/month is archived once. Archive draft statements
+and generated tax reports with the explicit Archive buttons; downloading a
+preview alone does not upload it.
+
+To enable an optional Google Drive test connection:
+
+1. In Google Cloud, enable the Google Drive API, configure the OAuth consent
+   screen, and create a **Web application** OAuth client. Register the exact
+   callback URI `http://localhost:5178/Admin/Integrations/GoogleCallback` (or the
+   HTTPS URL of the actual application). Add the central Google account as a
+   test user if applicable.
+2. On your development machine, from the solution directory, configure user
+   secrets (never commit these values):
+   ```bash
+   dotnet user-secrets set --project RLRentalApp.Web "GoogleDrive:ClientId" "YOUR_CLIENT_ID"
+   dotnet user-secrets set --project RLRentalApp.Web "GoogleDrive:ClientSecret" "YOUR_CLIENT_SECRET"
+   dotnet user-secrets set --project RLRentalApp.Web "GoogleDrive:RedirectUri" "http://localhost:5178/Admin/Integrations/GoogleCallback"
+   dotnet user-secrets set --project RLRentalApp.Web "GoogleDrive:AllowExternalUploads" "true"
+   ```
+3. Restart the application and use **Connect Google Drive**. Authorize the
+   central account (separate from the application's Identity login). The app
+   requests offline access and the limited `drive.file` scope, creates/reuses
+   an app-owned folder with the chosen name, and stores an encrypted refresh
+   token. It does not request full access to existing Drive folders.
+4. New confirmed originals are queued automatically. Files go under
+   `Root / Property (ID) / YYYY / MM / Category`. Existing local archive
+   entries can be queued individually using **Upload to Drive**. Failed jobs
+   retry with backoff (five attempts); after that, select **Retry**. A job is
+   bound to its original account and root so reconnecting to a different
+   account cannot redirect pending documents. PDF originals are never deleted.
+   An upload already underway may finish during a disconnect.
+
+The worker reserves a Drive-generated ID in the database before attempting a
+PDF upload, so a lost response can be retried against the same ID. Google
+OAuth testing-mode refresh tokens may expire; reconnect when needed.
+Disconnect removes the locally stored credential, but does not revoke Google's
+grant or delete existing Drive files. Revoke access in the Google account
+if required. For a future production release, configure a durable,
+access-controlled ASP.NET Core Data Protection key ring and secret store,
+HTTPS callback and appropriate OAuth consent publishing. A stored token
+cannot be decrypted if its protection keys are lost.
+
+This is still the guarded Aspire/demo build, not a production migration.
+Documents confirmed before this feature have their existing original files
+preserved but are not automatically backfilled or transferred. Live Drive
+authorization/upload requires the operator's Google Cloud credentials and
+explicit consent. Supplier template editing and the unified service/tax
+review remain separate work.

@@ -7,7 +7,7 @@ using RLRentalApp.DataAccess.Contexts;
 using RLRentalApp.DataAccess.Entities;
 
 namespace RLRentalApp.DataAccess.Repositories;
-public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteService writer,LedgerCaptureWriter ledger,TaxDataAccess tax) : IDocumentImportDataAccess
+public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteService writer,LedgerCaptureWriter ledger,TaxDataAccess tax,DocumentStorageDataAccess storage) : IDocumentImportDataAccess
 {
     public async Task<long> StageAsync(ImportDocumentDto doc,byte[] content,CancellationToken ct)
     {
@@ -61,6 +61,7 @@ public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteServic
                 db.ImportPostings.Add(posting);
             }
             source.Status="Imported";
+            await storage.EnqueueAsync(source,doc.Kind=="Payment"?"Bank statements":"Supplier invoices",ct);
             return new(true,$"Saved {batch.Rows.Count} reviewed {doc.Kind.ToLowerInvariant()} row(s). Original PDF retained.");
         },ct);
         return new(result.Success,result.Message,result.Success?batch.Rows.Count:0);
