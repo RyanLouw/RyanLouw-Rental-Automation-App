@@ -436,7 +436,7 @@ def checklist_row(page,step):
     assert match, (step,page[:2000])
     end=page.find('data-checklist-step="',match.end())
     part=page[match.start():end if end!=-1 else page.find("Checklist actions never post",match.end())]
-    return match.group(1),Fields(part).values
+    return match.group(1),{k:(v if v is not None else "") for k,v in Fields(part).values.items()}
 
 def checklist_update(page,step,decision,reason=""):
     _,fields=checklist_row(page,step)
@@ -486,5 +486,5 @@ vacant_id=identity(vacant)["Id"]
 vacant_dashboard=get(f"/?propertyId={vacant_id}&month={month}").decode()
 assert "No rental contract selected" in vacant_dashboard and 'data-checklist-step="Payments"' not in vacant_dashboard
 vacant_dashboard=checklist_update(vacant_dashboard,"OwnerExpenses","NotApplicable","Smoke no owner expenses")
-assert checklist_row(vacant_dashboard,"OwnerExpenses")[0]=="NotApplicable"
+assert checklist_row(vacant_dashboard,"OwnerExpenses")[0]=="NotApplicable",vacant_dashboard[:7000]
 print("Monthly property overview, unaffiliated owner-only property, audited review/skip, stale submit, separate periods and changed payment invalidation passed.")

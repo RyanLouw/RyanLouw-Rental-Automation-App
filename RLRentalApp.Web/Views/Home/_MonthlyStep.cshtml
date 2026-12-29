@@ -41,7 +41,7 @@
         <form method="post" asp-controller="Home" asp-action="UpdateChecklist" class="checklist-actions">
             <input type="hidden" name="PropertyId" value="@Model.PropertyId" />
             <input type="hidden" name="LeaseScopeId" value="@Model.LeaseScopeId" />
-            <input type="hidden" name="ReturnLeaseId" value="@Model.ReturnLeaseId" />
+            <input type="hidden" name="ReturnLeaseId" value="@(Model.ReturnLeaseId?.ToString()??"")" />
             <input type="hidden" name="Month" value="@month" />
             <input type="hidden" name="Step" value="@step.Step" />
             <input type="hidden" name="Version" value="@(step.Saved?.Version??0)" />
