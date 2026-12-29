@@ -20,6 +20,8 @@ internal static class DocumentImportMappings
             e.Property(x=>x.Month).HasColumnName("v2_month");
             e.Property(x=>x.ActorId).HasColumnName("v2_actor_id");
             e.Property(x=>x.Candidates).HasColumnName("v2_candidates").HasColumnType("jsonb");
+            e.Property(x=>x.SupplierSnapshot).HasColumnName("v2_supplier_snapshot").HasColumnType("jsonb");
+            e.Property(x=>x.SupplierNotices).HasColumnName("v2_supplier_notices").HasColumnType("jsonb");
         });
         m.Entity<PropertyTaxEntryEntity>(e=>{
             e.ToTable("property_tax_entry");e.HasKey(x=>x.Id);

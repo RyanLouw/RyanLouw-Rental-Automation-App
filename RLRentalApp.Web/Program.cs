@@ -42,6 +42,9 @@ builder.Services.AddScoped<LeaseManager>();
 builder.Services.AddScoped<AdminAuditManager>();
 builder.Services.AddScoped<DashboardManager>();
 builder.Services.AddScoped<DocumentImportManager>();
+builder.Services.AddScoped<SupplierTemplateManager>();
+builder.Services.AddSingleton<SupplierRuleService>();
+builder.Services.AddSingleton<SupplierValidationService>();
 builder.Services.AddScoped<DocumentStorageManager>();
 builder.Services.AddDataProtection();
 // The OAuth callback URL carries a short-lived authorization code; do not log request URLs.

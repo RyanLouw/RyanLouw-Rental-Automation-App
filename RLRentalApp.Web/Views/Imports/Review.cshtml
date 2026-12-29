@@ -1,31 +1,58 @@
 @model ImportReviewVm
-@{ViewData["Title"]="Review PDF import";var d=Model.Document;var f=Model.Form;var month=d.Month.ToString("yyyy-MM");var types=d.Kind=="Tax"?new[]{"Expense","Income"}:d.Kind=="Service"?new[]{"Service","Credit"}:new[]{"Payment"};}
-<section class="heading"><div><h1>Review @d.Kind PDF</h1><p>@Model.PropertyName @Model.TenantName · @d.Month.ToString("MMMM yyyy")</p></div>
-@if(d.Kind=="Tax"){<a class="button secondary" asp-controller="Tax" asp-action="Index" asp-route-propertyId="@d.PropertyId" asp-route-from="@month" asp-route-to="@month">Back to tax records</a>}else{<a class="button secondary" asp-controller="Home" asp-action="Index" asp-route-leaseId="@d.LeaseId" asp-route-month="@month">Back to dashboard</a>}
+@{ViewData["Title"]="Review PDF import";var d=Model.Document;var f=Model.Form;var month=d.Month.ToString("yyyy-MM");var supplier=d.Kind=="Supplier";
+var title=supplier?"Services & tax":d.Kind;
+var types=supplier?new[]{("Unclassified","Choose destination"),("Service","Tenant charge"),("Credit","Tenant credit"),("Expense","Owner / tax expense"),("Income","Owner / tax credit")}:
+    d.Kind=="Tax"?new[]{("Expense","Expense"),("Income","Income")}:d.Kind=="Service"?new[]{("Service","Service"),("Credit","Credit")}:new[]{("Payment","Payment")};
+var checks=Model.Checks??[];var warningCount=checks.Count(c=>c.Warning);
+}
+<section class="heading"><div><h1>Review @title PDF</h1><p>@Model.PropertyName @Model.TenantName · @d.Month.ToString("MMMM yyyy")</p></div>
+@if(d.Kind=="Tax"||supplier&&d.LeaseId is null){<a class="button secondary" asp-controller="Tax" asp-action="Index" asp-route-propertyId="@d.PropertyId" asp-route-from="@month" asp-route-to="@month">Back to tax records</a>}else{<a class="button secondary" asp-controller="Home" asp-action="Index" asp-route-leaseId="@d.LeaseId" asp-route-month="@month">Back to dashboard</a>}
 </section>
 <dialog class="rental-dialog review-dialog" id="import-review" data-auto-open>
-<div class="dialog-heading"><div><h2>Review @d.Kind import</h2><p>@d.FileName · @Model.PropertyName</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
-<p class="notice">Nothing is automatically posted. Check the PDF amounts and dates, then tick only the rows that belong to this property. Extraction is a suggestion, not a verified account balance.</p>
+<div class="dialog-heading"><div><h2>Review @title import</h2><p>@d.FileName · @Model.PropertyName · @d.Month.ToString("MMMM yyyy")</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
+<p class="notice">Nothing is posted until you confirm. Check the original PDF, destinations, dates and amounts before saving.</p>
 @if(User.IsInRole("Admin")){<p><a asp-action="Download" asp-route-id="@d.Id">Download original PDF</a></p>}
-<form asp-action="Confirm" method="post" class="form-stack">
+@if(supplier){
+    <p><strong>Template:</strong> @d.Template?.Name · <strong>Tenant contract:</strong> @(Model.TenantName??"None selected — owner entries only")</p>
+    <a asp-area="Admin" asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@d.PropertyId" asp-route-id="@d.Template?.Id" target="_blank" rel="noopener">Edit supplier rules for future uploads</a>
+    <div class="summary" id="supplier-summary">
+        <div class="card metric"><span>Selected tenant charges (net)</span><strong id="tenant-sum">R 0.00</strong></div>
+        <div class="card metric"><span>Selected owner expenses (net)</span><strong id="owner-sum">R 0.00</strong></div>
+        <div class="card metric"><span>Validation warnings</span><strong id="supplier-warning-count">@warningCount</strong></div>
+    </div>
+}
+<form asp-action="Confirm" method="post" class="form-stack" id="import-form">
 <div asp-validation-summary="All" class="error"></div><input type="hidden" name="DocumentId" value="@d.Id" />
-<div class="table-wrap"><table class="import-table"><thead><tr><th>Save</th><th>Date</th><th>Description / reference</th><th>Type</th><th class="num">Amount (R)</th><th>Extracted source / check</th></tr></thead><tbody id="import-rows">
+@if(supplier){<input type="hidden" name="WarningFingerprint" value="@Model.WarningFingerprint" />}
+<div class="table-wrap"><table class="import-table"><thead><tr><th>Save</th><th>Date</th><th>Description / reference</th><th>Destination / type</th><th class="num">Amount (R)</th><th>Extracted source / check</th></tr></thead><tbody id="import-rows">
 @for(var i=0;i<f.Rows.Count;i++){
 var row=f.Rows[i];var candidate=d.Candidates.FirstOrDefault(c=>c.Key==row.Key);
 var amountField=$"Rows[{i}].Amount";
 var amountText=ViewData.ModelState.TryGetValue(amountField,out var attempted) && attempted.AttemptedValue is not null
     ? attempted.AttemptedValue : row.Amount.ToString(CultureInfo.InvariantCulture);
-<tr><td><input type="hidden" name="Rows[@i].Key" value="@row.Key" /><input type="checkbox" name="Rows[@i].Selected" value="true" checked="@row.Selected" aria-label="Select row" /></td>
+var rowClass=candidate?.AlreadyImported==true?"imported-row":row.EntryType=="Unclassified"?"unclassified-row":row.EntryType is "Expense" or "Income"?"owner-row":"";
+<tr class="@rowClass"><td><input type="hidden" name="Rows[@i].Key" value="@row.Key" /><input type="checkbox" name="Rows[@i].Selected" value="true" checked="@(row.Selected&&candidate?.AlreadyImported!=true)" disabled="@(supplier&&candidate?.AlreadyImported==true)" aria-label="Select row" /></td>
 <td><input type="date" name="Rows[@i].Date" value="@row.Date.ToString("yyyy-MM-dd")" aria-label="Date" required /></td>
 <td><input name="Rows[@i].Description" value="@row.Description" aria-label="Description" maxlength="200" /></td>
-<td><select name="Rows[@i].EntryType" aria-label="Type">@foreach(var type in types){<option selected="@(row.EntryType==type)">@type</option>}</select></td>
+<td><select name="Rows[@i].EntryType" aria-label="Type">@foreach(var type in types){<option value="@type.Item1" selected="@(row.EntryType==type.Item1)">@type.Item2</option>}</select></td>
 <td><input type="number" name="@amountField" value="@amountText" min="0" step="0.01" aria-label="Amount" /></td>
-<td class="source-line">@(candidate?.Hint??"Manual review row")<details><summary>Source text</summary>@candidate?.Raw</details></td></tr>
+<td class="source-line">@(candidate?.Hint??"Manual review row")@if(candidate is not null){<details><summary>Source text</summary>@candidate.Raw</details>}</td></tr>
 }
 </tbody></table></div>
-@if(f.Rows.Count==0){<p class="notice">No matching rows could be extracted. You can use the extracted text below and add the correct rows manually.</p>}
-<template id="manual-import-row"><tr><td><input data-field="Key" type="hidden" value="manual" /><input data-field="Selected" type="checkbox" value="true" checked aria-label="Select row" /></td><td><input data-field="Date" type="date" value="@d.Month.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")" required aria-label="Date" /></td><td><input data-field="Description" maxlength="200" aria-label="Description" /></td><td><select data-field="EntryType" aria-label="Type">@foreach(var type in types){<option>@type</option>}</select></td><td><input data-field="Amount" type="number" min="0" step="0.01" aria-label="Amount" value="0" /></td><td>Manual review row</td></tr></template>
-<button type="button" id="add-import-row" class="secondary">+ Add missing row</button>
+@if(f.Rows.Count==0){<p class="notice">No matching rows could be extracted. Use the extracted text and add missing rows manually.</p>}
+<template id="manual-import-row"><tr><td><input data-field="Key" type="hidden" value="manual" /><input data-field="Selected" type="checkbox" value="true" checked aria-label="Select row" /></td><td><input data-field="Date" type="date" value="@d.Month.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")" required aria-label="Date" /></td><td><input data-field="Description" maxlength="200" aria-label="Description" /></td><td><select data-field="EntryType" aria-label="Type">@foreach(var type in types){<option value="@type.Item1">@type.Item2</option>}</select></td><td><input data-field="Amount" type="number" min="0" step="0.01" aria-label="Amount" value="0" /></td><td>Manual review row</td></tr></template>
+<div class="action-group"><button type="button" id="add-import-row" class="secondary">+ Add missing row</button>
+@if(supplier){<button type="submit" asp-action="Check" class="secondary" formnovalidate>Check amounts</button>}
+</div>
+@if(supplier){
+    <section class="supplier-checks" id="supplier-checks">
+        <h2>Amount and extraction checks</h2>
+        <p id="supplier-check-stale" class="notice" hidden>Rows changed. Select Check amounts to refresh the validation results before acknowledging warnings.</p>
+        @if(checks.Count==0){<p class="muted">No configured warnings found for the current selection.</p>}
+        @foreach(var check in checks){<p class="@(check.Warning?"notice":"muted")"><strong>@check.Description:</strong> @check.Message</p>}
+        @if(warningCount>0){<label class="check-label"><input type="checkbox" name="ConfirmWarnings" value="true" checked="@(f.ConfirmWarnings&&f.WarningFingerprint==Model.WarningFingerprint)" /> I have checked these unusual values / missing charges against the original PDF and approve them.</label>}
+    </section>
+}
 <details><summary>Full extracted PDF text</summary><pre class="pdf-text">@d.RawText</pre></details>
 <label>Reason for import<input name="Reason" value="@f.Reason" required maxlength="500" /></label>
 <label class="check-label"><input type="checkbox" name="ConfirmReviewed" value="true" required checked="@f.ConfirmReviewed" /> I've checked the selected rows against the original PDF.</label>
@@ -33,3 +60,4 @@ var amountText=ViewData.ModelState.TryGetValue(amountField,out var attempted) &&
 </form></dialog>
 <p><button data-open-dialog="import-review">Open PDF review</button></p>
 <script src="~/js/rental-dialogs.js" asp-append-version="true" defer></script>
+<script src="~/js/supplier-review.js" asp-append-version="true" defer></script>

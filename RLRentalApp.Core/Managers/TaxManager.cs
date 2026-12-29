@@ -4,7 +4,7 @@ using RLRentalApp.Core.Models.Requests;
 using RLRentalApp.Core.Models.ViewModels;
 using static RLRentalApp.Core.Services.RentalAdminValidation;
 namespace RLRentalApp.Core.Managers;
-public sealed class TaxManager(ITaxDataAccess data,IPropertyAdminDataAccess properties,TimeProvider clock)
+public sealed class TaxManager(ITaxDataAccess data,IPropertyAdminDataAccess properties,TimeProvider clock,ISupplierTemplateDataAccess templates)
 {
     public async Task<TaxPageVm> GetAsync(int? propertyId,DateOnly from,DateOnly to,CancellationToken ct)
     {
@@ -12,7 +12,7 @@ public sealed class TaxManager(ITaxDataAccess data,IPropertyAdminDataAccess prop
         var property=all.FirstOrDefault(p=>p.Id==propertyId)??all.FirstOrDefault();
         if(property is null) return new(all,null,from,to,null);
         var report=new TaxReportDto(property.Id,property.Name,from,to,await data.GetAsync(property.Id,from,to.AddMonths(1),ct));
-        return new(all,report,from,to,property.Id);
+        return new(all,report,from,to,property.Id,(await templates.ListAsync(property.Id,ct)).Where(t=>t.Active).ToList());
     }
     public Task<ImportSaveResultDto> AddAsync(TaxCaptureRequest request,AuditActorDto actor,CancellationToken ct)
     {

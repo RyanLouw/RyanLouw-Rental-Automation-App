@@ -20,7 +20,7 @@
   @if(User.IsInRole("Admin") && (string?)ViewContext.RouteData.Values["area"] == "Admin")
   {
     <nav class="admin-nav">
-      @foreach(var item in new[]{("Home","Overview"),("Properties","Properties"),("Tenants","Tenants"),("Leases","Contracts"),("Ledger","Full ledger"),("Audit","Audit history"),("Settings","Settings"),("Integrations","Document storage")})
+      @foreach(var item in new[]{("Home","Overview"),("Properties","Properties"),("Tenants","Tenants"),("Leases","Contracts"),("Ledger","Full ledger"),("Audit","Audit history"),("Settings","Settings"),("Integrations","Document storage"),("SupplierTemplates","Supplier PDF rules")})
       {
         <a asp-area="Admin" asp-controller="@item.Item1" asp-action="Index" class="@((string?)ViewContext.RouteData.Values["controller"]==item.Item1?"active":"")">@item.Item2</a>
       }

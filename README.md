@@ -132,3 +132,34 @@ preserved but are not automatically backfilled or transferred. Live Drive
 authorization/upload requires the operator's Google Cloud credentials and
 explicit consent. Supplier template editing and the unified service/tax
 review remain separate work.
+
+### Supplier PDF rules and combined review
+
+Open **Administration → Supplier PDF rules**, select a property, and create
+separate templates for the municipality, body corporate or another supplier.
+Each template is a versioned list of ordered rules. Rules support literal
+alternatives separated by `|` or safe non-backtracking regular expressions,
+a canonical ledger description, tenant/owner charge or credit, first/last
+or nth monetary value, optional credit markers, and an expected-charge check.
+Per-rule validation supports an optional minimum/maximum monthly total and
+a percentage deviation from the average of comparable recorded months over
+a configurable 1–12-month lookback (at least two recorded months). Missing
+months are not assumed to be zero. The current month's recorded amounts and
+selected new rows are added for the proposed total. History uses the same
+property, canonical description and entry type across its contracts.
+
+Use **Test extraction and checks** with a sample PDF or copied extracted text
+before saving a template. Testing does not post or archive anything. When
+processing statements, use the **Services & tax PDF** popup and choose the
+supplier template. Both tenant and owner charges can be reviewed in the
+same dialog, corrected, deselected or added manually; unclassified lines are
+not selected by default. Check amounts after editing and explicitly approve
+any validation warnings. Confirming saves both ledgers and one original PDF
+archive atomically. Previously imported source lines are not posted again,
+even if imported through the old separate paths. Tax-only imports also work
+for vacant properties. If the billing month has multiple possible contracts,
+select the correct contract on the monthly dashboard before importing tenant
+charges. Template changes apply to future uploads; in-progress reviews retain
+a snapshot of their rules. Scanned/image-only PDFs still require OCR or manual
+capture, and line-based extraction is not a guarantee that every charge was
+found. Confirm against the actual supplier document.

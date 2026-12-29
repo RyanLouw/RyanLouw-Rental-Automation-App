@@ -1,0 +1,50 @@
+@model SupplierTemplateVm
+@using RLRentalApp.Core.Models.Requests
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@{ViewData["Title"]="Supplier PDF rules";var f=Model.Form;var property=Model.Properties.FirstOrDefault(p=>p.Id==f.PropertyId);}
+<section class="heading"><div><h1>Supplier PDF rules</h1><p>Configure municipality and body corporate extraction separately for each property.</p></div></section>
+<section class="card filters"><form method="get">
+<label for="propertyId">Property</label><select name="propertyId" id="propertyId">@foreach(var p in Model.Properties){<option value="@p.Id" selected="@(p.Id==f.PropertyId)">@p.Name</option>}</select><button>Load property</button>
+</form></section>
+@if(property is not null)
+{
+<section class="card"><div class="heading"><div><h2>@property.Name — templates</h2><p>Choose a template to edit or start from the generic rules.</p></div><a class="button secondary" asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="0">+ New template</a></div>
+<div class="table-wrap"><table><thead><tr><th>Template</th><th>Supplier</th><th>Rules</th><th>Status</th><th></th></tr></thead><tbody>
+@foreach(var t in Model.Templates){<tr><td>@t.Name</td><td>@t.SupplierType</td><td>@t.Rules.Count</td><td>@(t.Active?"Active":"Inactive")</td><td><a asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="@t.Id">Edit</a></td></tr>}
+</tbody></table></div>
+@if(Model.Templates.Count==0){<p class="muted">No custom templates yet. Save one for each supplier PDF layout.</p>}</section>
+<section class="card"><h2>@(f.Id==0?"New template":"Edit template")</h2>
+<form asp-action="Save" method="post" enctype="multipart/form-data" class="form-stack" id="supplier-form">
+<div asp-validation-summary="All" class="error"></div>
+<input type="hidden" name="Id" value="@f.Id" /><input type="hidden" name="PropertyId" value="@f.PropertyId" /><input type="hidden" name="Version" value="@f.Version" />
+<div class="field-grid"><label>Template name<input name="Name" value="@f.Name" maxlength="100" required /></label>
+<label>Supplier type<select name="SupplierType">@foreach(var type in new[]{"Municipality","Body corporate","Other"}){<option selected="@(type==f.SupplierType)">@type</option>}</select></label></div>
+<label class="check-label"><input type="checkbox" name="Active" value="true" checked="@f.Active" /><input type="hidden" name="Active" value="false" /> Available for imports</label>
+<h2>Extraction and validation rules</h2>
+<p class="muted">Rules run from top to bottom; the first matching rule wins. Separate plain-text alternatives with | or enable regular expressions. Amount position 1 is first, 2 is second, -1 is last, -2 is second-last. Use the PDF test to verify the correct column.</p>
+<p class="muted">Limits apply to the proposed monthly total of each description and entry type. The historical check uses recorded months in the selected lookback period (at least two). Blank or 0 deviation disables that check. A missing expected charge or unusual value must be reviewed before posting.</p>
+<div id="supplier-rules">
+@for(var i=0;i<f.Rules.Count;i++){
+    @await Html.PartialAsync("_Rule",f.Rules[i],new ViewDataDictionary(ViewData){{"Index",i}})
+}
+</div>
+<template id="supplier-rule-template">@await Html.PartialAsync("_Rule",new SupplierRuleRequest(),new ViewDataDictionary(ViewData){{"Index",0}})</template>
+<button type="button" id="supplier-add-rule" class="secondary">+ Add rule</button>
+<div class="supplier-test">
+<h2>Test against a sample PDF</h2><p class="muted">Test unsaved rule changes without posting transactions, saving PDFs, or updating the template.</p>
+<div class="field-grid"><label>Sample PDF<input type="file" name="samplePdf" accept="application/pdf,.pdf" /></label><label>PDF password (optional)<input name="pdfPassword" type="password" autocomplete="off" /></label></div>
+<label>Or paste text extracted from your supplier PDF<textarea name="SampleText" maxlength="150000">@f.SampleText</textarea></label>
+<label>Billing month<input type="month" name="testMonth" value="@(ViewData["TestMonth"]??DateTime.UtcNow.AddHours(2).ToString("yyyy-MM"))" /></label>
+<button type="submit" asp-action="Test" class="secondary" formnovalidate>Test extraction and checks</button>
+@if(Model.Test is not null){
+    <h3>Test results — @Model.Test.Candidates.Count line(s)</h3>
+    <div class="table-wrap"><table><thead><tr><th>Description</th><th>Destination</th><th>Amount (R)</th><th>Source line / rule</th></tr></thead><tbody>
+    @foreach(var c in Model.Test.Candidates){<tr><td>@c.Description</td><td>@c.EntryType</td><td class="num">@c.Amount.ToString("N2",CultureInfo.GetCultureInfo("en-ZA"))</td><td>@c.Hint<details><summary>Source text</summary>@c.Raw</details></td></tr>}
+    </tbody></table></div>
+    @foreach(var check in Model.Checks??[]){<p class="@(check.Warning?"notice":"muted")"><strong>@check.Description:</strong> @check.Message</p>}
+}
+</div>
+<label>Reason for template change<input name="Reason" value="@f.Reason" maxlength="500" required /></label><button>Save template</button>
+</form></section>
+}
+<script src="~/js/supplier-templates.js" asp-append-version="true" defer></script>

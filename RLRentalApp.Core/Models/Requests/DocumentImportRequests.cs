@@ -15,6 +15,8 @@ public sealed class ImportConfirmRequest
     public string Reason { get; set; } = "";
     public List<ImportRowRequest> Rows { get; set; } = [];
     public bool ConfirmReviewed { get; set; }
+    public bool ConfirmWarnings { get; set; }
+    public string? WarningFingerprint { get; set; }
 }
 public sealed class TaxCaptureRequest
 {

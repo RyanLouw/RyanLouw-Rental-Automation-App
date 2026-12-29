@@ -11,14 +11,14 @@ public sealed class ImportsController(DocumentImportManager manager) : Controlle
     private AuditActorDto Actor=>new(User.FindFirstValue(ClaimTypes.NameIdentifier)??"",User.Identity?.Name??"");
 
     [HttpPost,RequestSizeLimit(11*1024*1024)]
-    public async Task<IActionResult> Preview(IFormFile? pdfFile,string? pdfPassword,string kind,int propertyId,int? leaseId,string? month,CancellationToken ct)
+    public async Task<IActionResult> Preview(IFormFile? pdfFile,string? pdfPassword,string kind,int propertyId,int? leaseId,string? month,CancellationToken ct,int templateId=0)
     {
-        if(kind=="Tax"&&!User.IsInRole("Admin")) return Forbid();
+        if((kind is "Tax" or "Supplier")&&!User.IsInRole("Admin")) return Forbid();
         if(!ProcessingMonth.TryParse(month,out var period)||pdfFile is null||pdfFile.Length<=0||pdfFile.Length>DocumentImportManager.MaxPdfBytes)
         { TempData["Error"]="Select a processing month and a PDF up to 10 MB."; return Back(kind,propertyId,leaseId,month); }
         await using var stream=new MemoryStream();
         await pdfFile.CopyToAsync(stream,ct);
-        var (id,message)=await manager.PreviewAsync(kind,propertyId,leaseId,period,pdfFile.FileName,stream.ToArray(),pdfPassword,Actor,ct);
+        var (id,message)=await manager.PreviewAsync(kind,propertyId,leaseId,period,pdfFile.FileName,stream.ToArray(),pdfPassword,Actor,ct,templateId);
         if(id is null){TempData["Error"]=message;return Back(kind,propertyId,leaseId,month);}
         return RedirectToAction(nameof(Review),new {id});
     }
@@ -28,7 +28,7 @@ public sealed class ImportsController(DocumentImportManager manager) : Controlle
     {
         var vm=await manager.GetAsync(id,Actor,ct);
         if(vm is null) return NotFound();
-        if(vm.Document.Kind=="Tax"&&!User.IsInRole("Admin")) return Forbid();
+        if((vm.Document.Kind is "Tax" or "Supplier")&&!User.IsInRole("Admin")) return Forbid();
         return View(vm);
     }
 
@@ -37,7 +37,7 @@ public sealed class ImportsController(DocumentImportManager manager) : Controlle
     {
         var vm=await manager.GetAsync(request.DocumentId,Actor,ct,request);
         if(vm is null) return NotFound();
-        if(vm.Document.Kind=="Tax"&&!User.IsInRole("Admin")) return Forbid();
+        if((vm.Document.Kind is "Tax" or "Supplier")&&!User.IsInRole("Admin")) return Forbid();
         if(ModelState.IsValid)
         {
             var result=await manager.ConfirmAsync(request,Actor,ct);
@@ -51,6 +51,14 @@ public sealed class ImportsController(DocumentImportManager manager) : Controlle
         return View("Review",vm);
     }
 
+    [HttpPost,Authorize(Roles="Admin")]
+    public async Task<IActionResult> Check(ImportConfirmRequest request,CancellationToken ct)
+    {
+        request.ConfirmWarnings=false;
+        var vm=await manager.GetAsync(request.DocumentId,Actor,ct,request);
+        return vm is null?NotFound():View("Review",vm);
+    }
+
     [HttpGet,Authorize(Roles="Admin")]
     public async Task<IActionResult> Download(long id,CancellationToken ct)
     {
@@ -59,5 +67,5 @@ public sealed class ImportsController(DocumentImportManager manager) : Controlle
     }
 
     private IActionResult Back(string kind,int propertyId,int? leaseId,string? month)=>
-        kind=="Tax"?RedirectToAction("Index","Tax",new {propertyId,from=month,to=month}):RedirectToAction("Index","Home",new {leaseId,month});
+        (kind=="Tax"||kind=="Supplier"&&leaseId is null)?RedirectToAction("Index","Tax",new {propertyId,from=month,to=month}):RedirectToAction("Index","Home",new {leaseId,month});
 }

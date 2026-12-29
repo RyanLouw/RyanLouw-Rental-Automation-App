@@ -14,6 +14,8 @@ internal sealed class SourceFileEntity
     public DateOnly? Month {get;set;}
     public string? ActorId {get;set;}
     public string? Candidates {get;set;}
+    public string? SupplierSnapshot {get;set;}
+    public string? SupplierNotices {get;set;}
 }
 internal sealed class PropertyTaxEntryEntity
 {

@@ -44,6 +44,7 @@ internal static class DemoDatabase
         await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2Administration.sql")));
         await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2DocumentImports.sql")));
         await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2DocumentStorage.sql")));
+        await RunAsync(db, tx, await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "V2SupplierTemplates.sql")));
         await tx.CommitAsync();
 
         var auth = services.GetRequiredService<AuthDbContext>();

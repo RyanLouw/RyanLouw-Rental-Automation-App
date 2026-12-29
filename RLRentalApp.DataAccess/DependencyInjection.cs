@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<ITaxDataAccess>(sp=>sp.GetRequiredService<TaxDataAccess>());
         services.AddScoped<DocumentStorageDataAccess>();
         services.AddScoped<IDocumentStorageDataAccess>(sp=>sp.GetRequiredService<DocumentStorageDataAccess>());
+        services.AddScoped<ISupplierTemplateDataAccess,SupplierTemplateDataAccess>();
         services.AddScoped<IDocumentImportDataAccess,DocumentImportDataAccess>();
         services.AddScoped<IPropertyAdminDataAccess, PropertyAdminDataAccess>();
         services.AddScoped<ITenantAdminDataAccess, TenantAdminDataAccess>();

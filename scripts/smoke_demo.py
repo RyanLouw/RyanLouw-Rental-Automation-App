@@ -180,10 +180,10 @@ def text_pdf(lines):
     pdf+=b"xref\n0 6\n0000000000 65535 f \n"+b"".join(f"{off:010d} 00000 n \n".encode() for off in offsets[1:])
     return pdf+b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n"+str(xref).encode()+b"\n%%EOF\n"
 
-def upload(kind, pdf_bytes, page):
+def upload(kind, pdf_bytes, page, template_id=0):
     t=FormToken();t.feed(page);assert t.token
     boundary="RentalSmokeBoundary123"
-    fields={"__RequestVerificationToken":t.token,"kind":kind,"propertyId":"1","leaseId":"1","month":month}
+    fields={"__RequestVerificationToken":t.token,"kind":kind,"propertyId":"1","leaseId":"1","month":month,"templateId":str(template_id)}
     parts=[]
     for k,v in fields.items():
         parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
@@ -200,7 +200,7 @@ class ReviewFields(HTMLParser):
         super().__init__();self.values={};self.feed(page)
     def handle_starttag(self,tag,attrs):
         a=dict(attrs);n=a.get("name","")
-        if tag=="input" and (n=="DocumentId" or n.startswith("Rows[")) and a.get("type")!="checkbox":
+        if tag=="input" and (n in ("DocumentId","WarningFingerprint") or n.startswith("Rows[")) and a.get("type")!="checkbox":
             self.values[n]=a.get("value","")
 
 def review_fields(review, types, reason):
@@ -214,7 +214,7 @@ def review_fields(review, types, reason):
     return values
 
 home=get(f"/?leaseId=1&month={month}").decode()
-assert all(x in home for x in ["capture-payment","capture-service","capture-rent","capture-tax"])
+assert all(x in home for x in ["capture-payment","capture-supplier","capture-service","capture-rent"])
 bank=text_pdf([f"{month}-05 DEMO-ALOE 4500.00 Cr",f"{month}-06 DIFFERENT REF 16387.17 Cr"])
 review=upload("Payment",bank,home)
 assert "DIFFERENT REF" in review
@@ -269,3 +269,47 @@ storage=get("/Admin/Integrations").decode()
 assert storage.count("LocalStored")==4 and "DRAFT.pdf" in storage and "Tax-Report-" in storage
 assert "Document storage" in storage
 print("Local archive, PDF deduplication, explicit statement/tax archives and credential-free demo passed.")
+
+# Configure and test a property-specific municipality template. A high water
+# charge must be acknowledged; owner and tenant rows post together.
+rules_page=get("/Admin/SupplierTemplates?propertyId=1").decode()
+assert "Supplier PDF rules" in rules_page
+template_fields={"Id":"0","PropertyId":"1","Version":"0","Name":"Smoke municipality","SupplierType":"Municipality","Active":"true","Reason":"Smoke template create",
+  "Rules[0].Description":"Water usage","Rules[0].MatchText":"Water consumption","Rules[0].EntryType":"Service","Rules[0].AmountPosition":"1",
+  "Rules[0].AutoCredit":"true","Rules[0].Required":"true","Rules[0].Minimum":"100.00","Rules[0].Maximum":"2000.00","Rules[0].DeviationPercent":"50","Rules[0].HistoryMonths":"6",
+  "Rules[1].Description":"Municipal rates","Rules[1].MatchText":"Municipal rates","Rules[1].EntryType":"Expense","Rules[1].AmountPosition":"-1",
+  "Rules[1].AutoCredit":"true","Rules[1].HistoryMonths":"6"}
+sample={**template_fields,"SampleText":"Water consumption 4000.00 4600.00\nMunicipal rates 750.00","testMonth":month}
+tested=post("/Admin/SupplierTemplates/Test",rules_page,sample)
+assert "Test results" in tested and "exceeds the maximum" in tested and "No custom templates yet" in tested, tested[:2000]
+saved_template=post("/Admin/SupplierTemplates/Save",rules_page,template_fields)
+assert "Supplier template saved" in saved_template and "Smoke municipality" in saved_template, saved_template[:2000]
+template_id=re.search(r'name="Id" value="(\d+)"',saved_template).group(1)
+assert template_id!="0"
+home=get(f"/?leaseId=1&month={month}").decode()
+assert "Smoke municipality" in home
+mixed_pdf=text_pdf(["Water consumption 4000.00 4600.00","Municipal rates 750.00"])
+review=upload("Supplier",mixed_pdf,home,template_id)
+assert "Review Services &amp; tax import" in review and "exceeds the maximum" in review
+fields=review_fields(review,["Service","Expense"],"Smoke combined supplier")
+blocked=post("/Imports/Confirm",review,fields)
+assert "acknowledge the current validation warnings" in blocked
+# Editing an amount invalidates the old review fingerprint. Recheck and explicitly approve.
+edited={**fields,"Rows[0].Amount":"4100.00","ConfirmWarnings":"true"}
+blocked=post("/Imports/Confirm",blocked,edited)
+assert "acknowledge the current validation warnings" in blocked
+checked=post("/Imports/Check",blocked,edited)
+checked_fields=review_fields(checked,["Service","Expense"],"Smoke combined supplier")
+checked_fields["ConfirmWarnings"]="true"
+saved=post("/Imports/Confirm",checked,checked_fields)
+assert "Saved 1 tenant charge(s) and 1 tax expense/credit(s)" in saved
+assert "Water usage" in get(f"/Statements?leaseId=1&month={month}").decode()
+tax_view=get(f"/Tax?propertyId=1&from={month}&to={month}").decode()
+assert "Municipal rates" in tax_view and "Water usage" not in tax_view
+assert get("/Imports/Download?id="+checked_fields["DocumentId"])==mixed_pdf
+storage=get("/Admin/Integrations").decode()
+assert storage.count("LocalStored")==5
+assert "Smoke combined supplier" in get("/Admin/Audit").decode()
+duplicate=upload("Supplier",invoice,home)
+assert "Already imported" in duplicate
+print("Custom property template, test extraction, warning acknowledgement, recheck, unified posting, legacy deduplication and single original archive passed.")

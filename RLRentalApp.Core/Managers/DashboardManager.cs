@@ -7,7 +7,7 @@ using RLRentalApp.Core.Models.ViewModels;
 namespace RLRentalApp.Core.Managers;
 
 public sealed class DashboardManager(ILedgerDataAccess ledger, IPropertyAdminDataAccess properties,
-    StatementManager statements, LedgerEditorManager editor)
+    StatementManager statements, LedgerEditorManager editor,ISupplierTemplateDataAccess templates)
 {
     public async Task<DashboardVm> GetAsync(int? leaseId, DateOnly month, CancellationToken ct)
     {
@@ -23,7 +23,7 @@ public sealed class DashboardManager(ILedgerDataAccess ledger, IPropertyAdminDat
         var payments = -entries.Where(e=>e.EntryType.Equals("Payment",StringComparison.OrdinalIgnoreCase)).Sum(e=>e.Amount);
         var services = entries.Where(e=>e.EntryType.Equals("Service",StringComparison.OrdinalIgnoreCase)).Sum(e=>e.Amount);
         return new(start,leases,selected,propertyCount,active.Count,payments,services,
-            await statements.GetAsync(selected.Id,start,true,ct),entries);
+            await statements.GetAsync(selected.Id,start,true,ct),entries,(await templates.ListAsync(selected.PropertyId,ct)).Where(t=>t.Active).ToList());
     }
 
     public async Task<CaptureVm?> GetCaptureAsync(CaptureTransactionRequest form, CancellationToken ct)

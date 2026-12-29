@@ -28,24 +28,25 @@
     <h2>Capture transactions</h2>
     <div class="action-group">
       <button type="button" data-open-dialog="capture-payment">Payments</button>
-      <button type="button" data-open-dialog="capture-service">Services</button>
+      @if(User.IsInRole("Admin")){<button type="button" data-open-dialog="capture-supplier">Services &amp; tax PDF</button>}
+      <button type="button" data-open-dialog="capture-service" class="secondary">Manual services</button>
       <button type="button" data-open-dialog="capture-rent">Rent</button>
-      @if(User.IsInRole("Admin")){<button type="button" data-open-dialog="capture-tax" class="secondary">Tax expenses</button>}
+      @if(User.IsInRole("Admin")){<a class="button secondary" asp-controller="Tax" asp-action="Index" asp-route-propertyId="@lease.PropertyId" asp-route-from="@month" asp-route-to="@month">Tax records</a>}
       <button type="button" data-open-dialog="capture-other" class="secondary">Other fees</button>
     </div>
-    @foreach(var option in new[]{("Payment","Payments","Bank statement PDF","Capture a payment manually"),("Service","Services","Municipal / body corporate PDF","Capture a service manually"),("Tax","Tax expenses","Municipal / body corporate PDF","Open tax records")})
+    @foreach(var option in new[]{("Payment","Payments","Bank statement PDF","Capture a payment manually"),("Service","Services","","Capture a service manually")})
     {
       if(option.Item1=="Tax"&&!User.IsInRole("Admin")){continue;}
       <dialog class="rental-dialog" id="capture-@option.Item1.ToLowerInvariant()">
         <div class="dialog-heading"><div><h2>@option.Item2</h2><p>@lease.PropertyName · @Model.Month.ToString("MMMM yyyy")</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
-        <form asp-controller="Imports" asp-action="Preview" method="post" enctype="multipart/form-data" class="form-stack">
+        @if(option.Item1=="Payment"){<form asp-controller="Imports" asp-action="Preview" method="post" enctype="multipart/form-data" class="form-stack">
           <input type="hidden" name="kind" value="@option.Item1" /><input type="hidden" name="propertyId" value="@lease.PropertyId" /><input type="hidden" name="leaseId" value="@lease.Id" /><input type="hidden" name="month" value="@month" />
           <label>@option.Item3<input type="file" name="pdfFile" accept="application/pdf,.pdf" required /></label>
           <label>Password (if protected)<input type="password" name="pdfPassword" autocomplete="off" /></label>
           <p class="muted">The PDF is extracted for review. Only confirmed rows are saved.</p>
           <button>Extract and review</button>
         </form>
-        <hr />
+        <hr />}
         @if(option.Item1=="Tax"){<a asp-controller="Tax" asp-action="Index" asp-route-propertyId="@lease.PropertyId" asp-route-from="@month" asp-route-to="@month">@option.Item4</a>}
         else{
           <details><summary>@option.Item4</summary>
@@ -61,6 +62,19 @@
         }
       </dialog>
     }
+    @if(User.IsInRole("Admin")){
+    <dialog class="rental-dialog" id="capture-supplier">
+      <div class="dialog-heading"><div><h2>Services &amp; tax PDF</h2><p>@lease.PropertyName · @Model.Month.ToString("MMMM yyyy")</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
+      <form asp-controller="Imports" asp-action="Preview" method="post" enctype="multipart/form-data" class="form-stack">
+        <input type="hidden" name="kind" value="Supplier" /><input type="hidden" name="propertyId" value="@lease.PropertyId" /><input type="hidden" name="leaseId" value="@lease.Id" /><input type="hidden" name="month" value="@month" />
+        <label>Supplier template<select name="templateId"><option value="0">Generic supplier (review carefully)</option>@foreach(var template in Model.SupplierTemplates??[]){<option value="@template.Id">@template.SupplierType — @template.Name</option>}</select></label>
+        <a asp-area="Admin" asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@lease.PropertyId">Configure supplier rules</a>
+        <label>Municipality / body corporate PDF<input type="file" name="pdfFile" accept="application/pdf,.pdf" required /></label>
+        <label>Password (if protected)<input type="password" name="pdfPassword" autocomplete="off" /></label>
+        <p class="muted">Review tenant services and owner expenses together. Each confirmed row is saved to the correct ledger.</p>
+        <button>Extract and review</button>
+      </form>
+    </dialog>}
     @{ var rent=Model.Statement.Statement.Rows.FirstOrDefault(r=>r.Description=="Rent"&&r.Date>=Model.Month.AddMonths(1)); var nextMonth=Model.Month.AddMonths(1); }
     <dialog class="rental-dialog" id="capture-rent"><div class="dialog-heading"><div><h2>Rent · @nextMonth.ToString("MMMM yyyy")</h2><p>@lease.PropertyName — @lease.TenantName</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
       @if(rent is {IsProjected:false}){<p class="notice">Rent has already been posted for the next month. Correct it in the historical ledger if necessary.</p>}

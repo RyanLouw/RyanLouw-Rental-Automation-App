@@ -1,0 +1,25 @@
+@model RLRentalApp.Core.Models.Requests.SupplierRuleRequest
+@{var i=ViewData["Index"];var prefix=$"Rules[{i}]";}
+<fieldset class="supplier-rule" data-rule>
+    <legend>Rule <span data-rule-number></span></legend>
+    <div class="rule-fields">
+        <label>Statement description<input name="@(prefix).Description" value="@Model.Description" maxlength="200" required /></label>
+        <label>Match text or pattern<input name="@(prefix).MatchText" value="@Model.MatchText" maxlength="300" required /></label>
+        <label>Destination<select name="@(prefix).EntryType">
+            @foreach(var type in new[]{("Service","Tenant charge"),("Credit","Tenant credit"),("Expense","Owner / tax expense"),("Income","Owner / tax credit")}){<option value="@type.Item1" selected="@(Model.EntryType==type.Item1)">@type.Item2</option>}
+        </select></label>
+        <label>Amount position<input type="number" name="@(prefix).AmountPosition" min="-20" max="20" value="@Model.AmountPosition" required /></label>
+        <label>Minimum monthly (R)<input type="number" min="0" step="0.01" name="@(prefix).Minimum" value="@(Model.Minimum?.ToString(CultureInfo.InvariantCulture))" placeholder="No limit" /></label>
+        <label>Maximum monthly (R)<input type="number" min="0" step="0.01" name="@(prefix).Maximum" value="@(Model.Maximum?.ToString(CultureInfo.InvariantCulture))" placeholder="No limit" /></label>
+        <label>Allowed deviation (%)<input type="number" min="0" max="1000" step="0.01" name="@(prefix).DeviationPercent" value="@(Model.DeviationPercent?.ToString(CultureInfo.InvariantCulture))" placeholder="Off" /></label>
+        <label>History (months)<input type="number" min="1" max="12" name="@(prefix).HistoryMonths" value="@Model.HistoryMonths" required /></label>
+    </div>
+    <div class="rule-controls">
+        <label class="check-label"><input type="checkbox" name="@(prefix).RegexMatch" value="true" checked="@Model.RegexMatch" /><input type="hidden" name="@(prefix).RegexMatch" value="false" /> Regular expression</label>
+        <label class="check-label"><input type="checkbox" name="@(prefix).AutoCredit" value="true" checked="@Model.AutoCredit" /><input type="hidden" name="@(prefix).AutoCredit" value="false" /> Negative / Cr means credit</label>
+        <label class="check-label"><input type="checkbox" name="@(prefix).Required" value="true" checked="@Model.Required" /><input type="hidden" name="@(prefix).Required" value="false" /> Expected every invoice</label>
+        <button type="button" class="secondary small-button" data-rule-up aria-label="Move rule up">↑</button>
+        <button type="button" class="secondary small-button" data-rule-down aria-label="Move rule down">↓</button>
+        <button type="button" class="secondary small-button" data-rule-remove>Remove</button>
+    </div>
+</fieldset>

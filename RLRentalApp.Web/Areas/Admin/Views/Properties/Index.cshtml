@@ -3,7 +3,7 @@
 <section class="heading"><div><h1>Properties</h1><p>Manage the properties available for rental.</p></div><a class="button" asp-action="Index" asp-route-id="0">+ New property</a></section>
 <div class="management-grid">
 <section class="card table-wrap"><h2>All properties</h2><table class="management-table"><thead><tr><th>Name</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>
-@foreach(var p in Model.Properties){<tr><td>@p.Name</td><td>@p.AddressLine1 @p.AddressLine2</td><td><span class="status @(p.IsActive?"":"archived")">@(p.IsActive?"Active":"Archived")</span></td><td><a asp-action="Index" asp-route-id="@p.Id">Manage</a></td></tr>}
+@foreach(var p in Model.Properties){<tr><td>@p.Name</td><td>@p.AddressLine1 @p.AddressLine2</td><td><span class="status @(p.IsActive?"":"archived")">@(p.IsActive?"Active":"Archived")</span></td><td><a asp-action="Index" asp-route-id="@p.Id">Manage</a> · <a asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@p.Id">PDF rules</a></td></tr>}
 </tbody></table></section>
 <div><section class="card"><h2>@(f.Id==0?"New property":"Edit property")</h2>
 <form asp-action="Save" method="post" class="form-stack">

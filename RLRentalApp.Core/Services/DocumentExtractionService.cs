@@ -49,6 +49,44 @@ public sealed class DocumentExtractionService
         return items;
     }
 
+    public static SupplierTemplateDto DefaultTemplate(int propertyId)=>new(0,propertyId,"Generic supplier (review carefully)","Other",true,0,
+        Taxes.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,t.Label.Contains("REBATE",StringComparison.OrdinalIgnoreCase)?"Income":"Expense",-1,true,false,null,null,50,6))
+            .Concat(Services.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,"Service",-1,true,false,null,null,50,6))).ToList());
+
+    public SupplierExtractionDto ExtractSupplier(string text,SupplierTemplateDto template,DateOnly month)
+    {
+        var items=new List<ImportCandidateDto>();var notices=new List<string>();var lines=text.Split('\n');
+        var matchers=template.Rules.Select(SupplierRuleService.BuildMatcher).ToArray();
+        for(var i=0;i<lines.Length;i++)
+        {
+            var line=lines[i].Trim();
+            if(line.Length==0||line.Length>3000||Regex.IsMatch(line,@"^\s*(?:total|balance|amount due|subtotal)\b",RegexOptions.IgnoreCase))continue;
+            var amounts=Money.Matches(line);
+            var matches=Enumerable.Range(0,matchers.Length).Where(j=>matchers[j].IsMatch(line)).ToList();
+            if(amounts.Count==0&&matches.Count==0)continue;
+            if(items.Count>=250){notices.Add("More than 250 lines need review. Check the remaining original PDF manually.");break;}
+            if(matches.Count==0)
+            {
+                if(!TryMoney(amounts[^1].Groups["value"].Value,out var unknown)||unknown==0)continue;
+                var label=Trim(line[..amounts[0].Index].Trim(),200);
+                items.Add(new($"line-{i}",month.AddMonths(1).AddDays(-1),label.Length==0?"Unclassified amount":label,Math.Abs(unknown),"Unclassified",line,"No rule matched. Leave unselected or choose the correct destination."));
+                continue;
+            }
+            var index=matches[0];var rule=template.Rules[index];var position=rule.AmountPosition>0?rule.AmountPosition-1:amounts.Count+rule.AmountPosition;
+            if(position<0||position>=amounts.Count||!TryMoney(amounts[position].Groups["value"].Value,out var amount)||amount==0)
+            {
+                notices.Add($"{rule.Description}: matched source text but the configured amount was missing or zero (line {i+1}).");
+                continue;
+            }
+            var credit=amount<0||amounts[position].Groups["sign"].Value.ToLowerInvariant() is "cr" or "kt" or "ct";
+            var type=rule.AutoCredit&&credit?SupplierRuleService.CreditType(rule.EntryType):rule.EntryType;
+            var hint=$"Rule {index+1}: amount {position+1} of {amounts.Count}.";
+            if(matches.Count>1&&!template.Name.StartsWith("Generic supplier",StringComparison.Ordinal)){hint+=" Multiple rules matched; first rule used.";notices.Add($"{rule.Description}: multiple rules matched line {i+1}; verify rule priority.");}
+            items.Add(new($"line-{i}",month.AddMonths(1).AddDays(-1),rule.Description,Math.Abs(amount),type,line,hint,index));
+        }
+        return new(items,notices.Distinct().ToList());
+    }
+
     private static ImportCandidateDto? ParsePayment(string line,int index,DateOnly month,string? reference)
     {
         var dateMatch=Date.Match(line);
