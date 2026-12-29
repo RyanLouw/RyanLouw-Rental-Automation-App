@@ -18,7 +18,7 @@ public sealed class SupplierStatementReader
     private static readonly Regex MeterPeriod=new(@"\s*\(\d{4}-\d{2}-\d{2}\s+to\s+\d{4}-\d{2}-\d{2}\)\s*(?:-\s*Previous\s*:.*)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
 
     public static bool Recognizes(string text)=>Header.IsMatch(text)||text.Split('\n').Any(line=>InvoicePrefix.IsMatch(line));
-    public SupplierExtractionDto Extract(string text,SupplierTemplateDto template,DateOnly postingMonth,DateOnly? requestedInvoiceMonth)
+    public SupplierExtractionDto Extract(string text,SupplierTemplateDto template,DateOnly postingMonth,DateOnly? requestedInvoiceMonth,bool discover=false)
     {
         var parsed=new List<StatementInvoiceRow>();var malformed=new List<(DateOnly Date,int Index)>();var dates=new List<DateOnly>();
         var notices=new List<string>();var candidates=new List<ImportCandidateDto>();var suggestions=new List<SupplierUnmatchedChargeDto>();
@@ -60,11 +60,14 @@ public sealed class SupplierStatementReader
             if(matches.Count==0)
             {
                 if(suggestions.Count<250)suggestions.Add(new(row.Description,amount,row.Credit>0,row.Date,row.Raw));
+                if(discover&&candidates.Count>=250){notices.Add("More than 250 invoice charges. Review remaining charges manually.");break;}
+                if(discover)candidates.Add(new(key,postingMonth.AddMonths(1).AddDays(-1),row.Description,amount,"Unclassified",row.Raw,$"Invoice {row.Invoice}, line {row.Number} — {(row.Credit>0?"Credit":"Debit")} column. Choose destination.",null,false,$"line-{row.Index}",row.Date,row.Description,1,null,row.Credit>0));
                 continue;
             }
             if(candidates.Count>=250){notices.Add("More than 250 matching rows. Review remaining charges manually.");break;}
             var index=matches[0];var rule=template.Rules[index];var credit=row.Credit>0;
-            var type=rule.AutoCredit&&credit?SupplierRuleService.CreditType(rule.EntryType):rule.EntryType;
+            if(rule.EntryType=="Ignore"&&!discover)continue;
+            var type=rule.EntryType!="Ignore"&&rule.AutoCredit&&credit?SupplierRuleService.CreditType(rule.EntryType):rule.EntryType;
             var hint=$"Invoice {row.Invoice}, line {row.Number} ({row.Date:yyyy-MM-dd}) — {(credit?"Credit":"Debit")} column. Cumulative ignored.";
             if(credit&&(type is "Service" or "Expense")||!credit&&(type is "Credit" or "Income"))
             {
@@ -72,9 +75,9 @@ public sealed class SupplierStatementReader
                 notices.Add($"{row.Description}: debit/credit conflicts with the configured rule; not selected automatically.");
             }
             if(matches.Count>1&&!template.Name.StartsWith("Generic supplier",StringComparison.Ordinal)){hint+=" Multiple rules matched; first used.";notices.Add($"{row.Description}: multiple rules matched the invoice line. Verify priority.");}
-            candidates.Add(new(key,postingMonth.AddMonths(1).AddDays(-1),rule.Description,amount,type,row.Raw,hint,index,false,$"line-{row.Index}",row.Date));
+            candidates.Add(new(key,postingMonth.AddMonths(1).AddDays(-1),rule.Description,amount,type,row.Raw,hint,index,false,$"line-{row.Index}",row.Date,row.Description,1,null,credit));
         }
-        if(candidates.Count==0&&selected.Count>0)notices.Add("No configured rules matched the invoice charges for the selected month. Add a rule for a charge description and test again.");
+        if(!discover&&candidates.Count==0&&selected.Count>0)notices.Add("No configured rules matched the invoice charges for the selected month. Add a rule for a charge description and test again.");
         return new(candidates,notices.Distinct().ToList(),suggestions,summary);
     }
 

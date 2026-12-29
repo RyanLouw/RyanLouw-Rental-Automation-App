@@ -8,6 +8,7 @@ public interface IDocumentImportDataAccess
     Task<ImportFileDto?> GetFileAsync(long id, CancellationToken ct);
     Task<IReadOnlyList<string>> ImportedKeysAsync(ImportDocumentDto document,CancellationToken ct);
     Task<ImportSaveResultDto> SaveAsync(ImportBatchDto batch, CancellationToken ct);
+    Task<ImportSaveResultDto> SaveSupplierBatchAsync(IReadOnlyList<SupplierBatchItemDto> items,AdminChangeContextDto context,CancellationToken ct);
 }
 public interface ITaxDataAccess
 {

@@ -14,7 +14,10 @@ public sealed class SupplierTemplateDataAccess(RentalDbContext db,AdminWriteServ
     public async Task<IReadOnlyList<SupplierTemplateDto>> ListAsync(int propertyId,CancellationToken ct)=>
         (await db.Set<SupplierTemplateEntity>().AsNoTracking().Where(t=>t.PropertyId==propertyId).OrderBy(t=>t.SupplierType).ThenBy(t=>t.Name).ToListAsync(ct)).Select(Map).ToList();
 
-    public Task<AdminResultDto> SaveAsync(SupplierTemplateDto template,AdminChangeContextDto context,CancellationToken ct)=>writer.RunAsync(async()=>{
+    public Task<AdminResultDto> SaveAsync(SupplierTemplateDto template,AdminChangeContextDto context,CancellationToken ct)=>writer.RunAsync(()=>SaveWithinTransactionAsync(template,context,ct),ct);
+
+    internal async Task<AdminResultDto> SaveWithinTransactionAsync(SupplierTemplateDto template,AdminChangeContextDto context,CancellationToken ct)
+    {
         if(!await db.Properties.AnyAsync(p=>p.Id==template.PropertyId,ct))return new(false,"Property not found.");
         var row=template.Id==0?null:await db.Set<SupplierTemplateEntity>().SingleOrDefaultAsync(t=>t.Id==template.Id&&t.PropertyId==template.PropertyId,ct);
         if(template.Id!=0&&(row is null||row.Version!=template.Version))return new(false,"Template changed or was not found. Reload and try again.");
@@ -27,7 +30,7 @@ public sealed class SupplierTemplateDataAccess(RentalDbContext db,AdminWriteServ
         await db.SaveChangesAsync(ct);
         writer.Audit("SupplierTemplate",row.Id,template.Id==0?"Create":"Update",context,before,Map(row));
         return new(true,"Supplier template saved.",row.Id);
-    },ct);
+    }
 
     public async Task<IReadOnlyList<SupplierHistoryDto>> HistoryAsync(int propertyId,DateOnly fromDate,DateOnly toExclusive,CancellationToken ct)
     {

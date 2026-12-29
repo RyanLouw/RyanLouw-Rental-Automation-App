@@ -353,3 +353,78 @@ duplicate_fields=review_fields(corp_duplicate,["Expense"],"Repeated invoice")
 blocked_duplicate=post("/Imports/Confirm",corp_duplicate,duplicate_fields)
 assert "already been imported" in blocked_duplicate
 print("Dated invoice month, exact names, Debit/Credit column, Add Rule fallback, suggestions and cross-PDF duplicate protection passed.")
+
+# Multi-file setup: a different property starts with no suppliers. Classify
+# municipality and body corporate PDFs in one screen without posting charges.
+class BatchFields(HTMLParser):
+    def __init__(self,page):
+        super().__init__();self.values={};self.select=None;self.feed(page)
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs);n=a.get("name","")
+        if tag=="input" and (n.startswith("Files[") or n in ("setup","WarningFingerprint","Reason")):
+            if a.get("type")!="checkbox" or "checked" in a:self.values[n]=a.get("value","")
+        if tag=="select" and n.startswith("Files["):self.select=n
+        if tag=="option" and self.select and "selected" in a:
+            self.values[self.select]=a.get("value","")
+            if "value" not in a:self.option_text=True
+            else:self.option_text=False
+    def handle_data(self,d):
+        if self.select and getattr(self,"option_text",False):
+            self.values[self.select]=d.strip();self.option_text=False
+    def handle_endtag(self,tag):
+        if tag=="select":self.select=None
+
+def supplier_batch_upload(page,pdfs,setup=False):
+    token=FormToken();token.feed(page)
+    boundary="BatchRentalSmokeBoundary"
+    fields={"__RequestVerificationToken":token.token,"propertyId":"2","leaseId":"2","month":month,"setup":str(setup).lower()}
+    parts=[f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode() for k,v in fields.items()]
+    for name,lines in pdfs:
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"pdfFiles\"; filename=\"{name}\"\r\nContent-Type: application/pdf\r\n\r\n".encode()+text_pdf(lines)+b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    req=Request(BASE+"/SupplierBatch/Upload",data=b"".join(parts),headers={"Content-Type":f"multipart/form-data; boundary={boundary}"})
+    with client.open(req,timeout=30) as response:return response.read().decode()
+
+batch_home=get(f"/?leaseId=2&month={month}").decode()
+assert 'name="pdfFiles"' in batch_home and 'multiple' in batch_home
+supplier_setup=get("/Admin/SupplierTemplates?propertyId=2").decode()
+assert "Set up from supplier PDFs" in supplier_setup and "No custom templates yet" in supplier_setup
+municipal=["Example Municipality","Batch water 501.00 601.00","Batch rates 721.00","Batch optional fee 51.00","Total Due 1373.00"]
+corporate=["Example Body Corporate","Date Source Description Debit Credit Cumulative",
+    "2027-01-01 Invoice BATCH001 (Line 1) Batch levies 882.00 0 4 882.00",
+    "2027-01-01 Invoice BATCH001 (Line 2) Batch electricity 283.00 0 5 165.00",
+    "Total Due R 5165.00"]
+batch=supplier_batch_upload(supplier_setup,[("municipal.pdf",municipal),("corporate.pdf",corporate)],True)
+assert "municipal.pdf" in batch and "corporate.pdf" in batch and "Classify supplier charges" in batch, batch[:3000]
+fields=BatchFields(batch).values
+assert fields["Files[0].Rows[0].EntryType"]=="Unclassified" and fields["Files[1].Rows[0].Amount"]=="882.00"
+for idx,types in enumerate([["Service","Expense","Ignore"],["Expense","Service"]]):
+    for j,typ in enumerate(types):fields[f"Files[{idx}].Rows[{j}].EntryType"]=typ
+fields["Files[0].Rows[0].AmountPosition"]="1";fields["Files[0].Rows[0].Amount"]="501.00"
+fields.update({"command":"saveTemplates","ConfirmReviewed":"true","Reason":"Smoke multi supplier setup"})
+saved=post("/SupplierBatch/Review",batch,fields)
+assert "Saved 0 reviewed charge(s) across the PDFs and 2 supplier template(s)" in saved, saved[:3000]
+assert "Batch water" not in get(f"/Statements?leaseId=2&month={month}").decode()
+assert "Batch rates" not in get(f"/Tax?propertyId=2&from={month}&to={month}").decode()
+
+# Re-upload different bills; both unique supplier types are suggested and
+# the saved classifications and chosen amount column are automatically reused.
+municipal_next=["Example Municipality","Batch water 511.00 611.00","Batch rates 722.00","Batch optional fee 52.00","Total Due 1385.00"]
+corporate_next=["Example Body Corporate","Date Source Description Debit Credit Cumulative",
+    "2027-02-01 Invoice BATCH002 (Line 1) Batch levies 883.00 0 4 883.00",
+    "2027-02-01 Invoice BATCH002 (Line 2) Batch electricity 284.00 0 5 167.00"]
+batch=supplier_batch_upload(batch_home,[("municipal-next.pdf",municipal_next),("corporate-next.pdf",corporate_next)])
+fields=BatchFields(batch).values
+assert fields["Files[0].Rows[0].EntryType"]=="Service" and fields["Files[0].Rows[0].Amount"]=="511.00", fields
+assert fields["Files[0].Rows[2].EntryType"]=="Ignore" and fields["Files[1].Rows[0].EntryType"]=="Expense",fields
+assert fields["Files[0].TemplateId"]!="0" and fields["Files[1].TemplateId"]!="0"
+fields.update({"command":"check","Reason":"Smoke multi supplier post"})
+checked=post("/SupplierBatch/Review",batch,fields)
+fields=BatchFields(checked).values
+fields.update({"command":"post","ConfirmReviewed":"true","ConfirmWarnings":"true","Reason":"Smoke multi supplier post"})
+saved=post("/SupplierBatch/Review",checked,fields)
+assert "Saved 4 reviewed charge(s) across the PDFs and 0 supplier template(s)" in saved,saved[:3000]
+assert "Batch water" in get(f"/Statements?leaseId=2&month={month}").decode()
+owner_page=get(f"/Tax?propertyId=2&from={month}&to={month}").decode()
+assert "Batch rates" in owner_page and "Batch levies" in owner_page and "Batch optional fee" not in owner_page
+print("Multi-file supplier learning, separate templates, setup-only save, remembered ignore and amount position, automatic reuse and atomic multi-PDF post passed.")

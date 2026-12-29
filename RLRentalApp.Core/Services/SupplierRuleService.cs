@@ -28,13 +28,13 @@ public sealed class SupplierRuleService
         for(var i=0;i<request.Rules.Count;i++)
         {
             var r=request.Rules[i];var label=Clean(r.Description);var match=Clean(r.MatchText);
-            if(label is null||label.Length>200||match is null||match.Length>300||!IsOwner(r.EntryType)&&!IsTenant(r.EntryType)||
+            if(label is null||label.Length>200||match is null||match.Length>300||!IsOwner(r.EntryType)&&!IsTenant(r.EntryType)&&r.EntryType!="Ignore"||
                 r.AmountPosition==0||r.AmountPosition is < -20 or >20||
                 r.Minimum is { } min&&!MoneyValid(min)||r.Maximum is { } max&&!MoneyValid(max)||
                 r.Minimum.HasValue&&r.Maximum.HasValue&&r.Minimum.Value>r.Maximum.Value||
                 r.DeviationPercent is <0 or >1000||r.HistoryMonths is <0 or >12)
                 return (null,$"Rule {i+1}: enter a description, match text, valid destination, amount position, limits and history period.");
-            var rule=new SupplierRuleDto(label,match,r.RegexMatch,r.EntryType,r.AmountPosition,false,r.Required,r.Minimum,r.Maximum,r.DeviationPercent,r.HistoryMonths);
+            var rule=new SupplierRuleDto(label,match,r.RegexMatch,r.EntryType,r.AmountPosition,false,r.Required,r.Minimum,r.Maximum,r.DeviationPercent,r.HistoryMonths,r.ExactDescription&&!r.RegexMatch);
             try{_ = BuildMatcher(rule);}catch(ArgumentException){return (null,$"Rule {i+1}: invalid pattern. Use plain text or a supported regular expression.");}
             catch(NotSupportedException){return (null,$"Rule {i+1}: use a simpler regular expression without lookarounds or backreferences.");}
             if(rules.Any(existing=>existing.Description.Equals(rule.Description,StringComparison.OrdinalIgnoreCase)&&IsOwner(existing.EntryType)==IsOwner(rule.EntryType)))
@@ -46,7 +46,7 @@ public sealed class SupplierRuleService
 
     public static SupplierTemplateRequest ToRequest(SupplierTemplateDto template)=>new(){
         Id=template.Id,PropertyId=template.PropertyId,Name=template.Name,SupplierType=template.SupplierType,Active=template.Active,Version=template.Version,
-        Rules=template.Rules.Select(r=>new SupplierRuleRequest{Description=r.Description,MatchText=r.MatchText,RegexMatch=r.RegexMatch,EntryType=r.EntryType,
+        Rules=template.Rules.Select(r=>new SupplierRuleRequest{Description=r.Description,MatchText=r.MatchText,RegexMatch=r.RegexMatch,ExactDescription=r.ExactDescription,EntryType=r.EntryType,
             AmountPosition=r.AmountPosition,Required=r.Required,Minimum=r.Minimum,Maximum=r.Maximum,DeviationPercent=r.DeviationPercent,HistoryMonths=r.HistoryMonths}).ToList()
     };
 }

@@ -7,7 +7,7 @@ using RLRentalApp.DataAccess.Contexts;
 using RLRentalApp.DataAccess.Entities;
 
 namespace RLRentalApp.DataAccess.Repositories;
-public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteService writer,LedgerCaptureWriter ledger,TaxDataAccess tax,DocumentStorageDataAccess storage) : IDocumentImportDataAccess
+public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteService writer,LedgerCaptureWriter ledger,TaxDataAccess tax,DocumentStorageDataAccess storage,SupplierTemplateDataAccess supplierTemplates) : IDocumentImportDataAccess
 {
     public async Task<long> StageAsync(ImportDocumentDto doc,byte[] content,CancellationToken ct)
     {
@@ -43,9 +43,41 @@ public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteServic
 
     public async Task<ImportSaveResultDto> SaveAsync(ImportBatchDto batch,CancellationToken ct)
     {
-        var doc=batch.Document;
-        var scope=doc.Kind=="Payment"?0:doc.PropertyId;
+        var result=await writer.RunAsync(()=>SaveWithinTransactionAsync(batch,ct),ct);
+        return new(result.Success,result.Message,result.Success?batch.Rows.Count:0);
+    }
+
+    public async Task<ImportSaveResultDto> SaveSupplierBatchAsync(IReadOnlyList<SupplierBatchItemDto> items,AdminChangeContextDto context,CancellationToken ct)
+    {
         var result=await writer.RunAsync(async()=>{
+            var saved=0;var learned=0;
+            foreach(var item in items)
+            {
+                var posting=item.Posting;
+                if(item.LearnedTemplate is { } template)
+                {
+                    var update=await supplierTemplates.SaveWithinTransactionAsync(template,context,ct);
+                    if(!update.Success)return update;
+                    learned++;
+                    if(posting is not null)posting=posting with {Document=posting.Document with {Template=template with {Id=update.Id!.Value,Version=template.Version+1}}};
+                }
+                if(posting is not null)
+                {
+                    var entry=await SaveWithinTransactionAsync(posting,ct);
+                    if(!entry.Success)return entry;
+                    await db.SaveChangesAsync(ct);
+                    saved+=posting.Rows.Count;
+                }
+            }
+            return new(true,$"Saved {saved} reviewed charge(s) across the PDFs and {learned} supplier template(s).");
+        },ct);
+        return new(result.Success,result.Message,result.Success?items.Sum(i=>i.Posting?.Rows.Count??0):0);
+    }
+
+    private async Task<AdminResultDto> SaveWithinTransactionAsync(ImportBatchDto batch,CancellationToken ct)
+    {
+            var doc=batch.Document;
+            var scope=doc.Kind=="Payment"?0:doc.PropertyId;
             var source=await db.SourceFiles.SingleOrDefaultAsync(x=>x.Id==doc.Id&&x.ActorId==batch.Actor.Id,ct);
             if(source is null) return new(false,"Original PDF not found.");
             var keys=batch.Rows.Select(x=>x.Key).ToArray();
@@ -79,6 +111,7 @@ public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteServic
                 db.ImportPostings.Add(posting);
             }
             source.Status="Imported";
+            if(doc.Kind=="Supplier"){source.SupplierSnapshot=JsonSerializer.Serialize(doc.Template);source.Candidates=JsonSerializer.Serialize(doc.Candidates);source.SupplierNotices=JsonSerializer.Serialize(doc.Notices);}
             await storage.EnqueueAsync(source,doc.Kind=="Payment"?"Bank statements":"Supplier invoices",ct);
             if(doc.Kind=="Supplier")
             {
@@ -88,7 +121,5 @@ public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteServic
                 return new(true,$"Saved {serviceCount} tenant charge(s) and {batch.Rows.Count-serviceCount} tax expense/credit(s). Original PDF retained.");
             }
             return new(true,$"Saved {batch.Rows.Count} reviewed {doc.Kind.ToLowerInvariant()} row(s). Original PDF retained.");
-        },ct);
-        return new(result.Success,result.Message,result.Success?batch.Rows.Count:0);
     }
 }

@@ -65,15 +65,14 @@
     @if(User.IsInRole("Admin")){
     <dialog class="rental-dialog" id="capture-supplier">
       <div class="dialog-heading"><div><h2>Services &amp; tax PDF</h2><p>@lease.PropertyName · @Model.Month.ToString("MMMM yyyy")</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
-      <form asp-controller="Imports" asp-action="Preview" method="post" enctype="multipart/form-data" class="form-stack">
-        <input type="hidden" name="kind" value="Supplier" /><input type="hidden" name="propertyId" value="@lease.PropertyId" /><input type="hidden" name="leaseId" value="@lease.Id" /><input type="hidden" name="month" value="@month" />
-        <label>Supplier template<select name="templateId"><option value="0">Generic supplier (review carefully)</option>@foreach(var template in Model.SupplierTemplates??[]){<option value="@template.Id">@template.SupplierType — @template.Name</option>}</select></label>
-        <a asp-area="Admin" asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@lease.PropertyId">Configure supplier rules</a>
-        <label>Invoice month on PDF (optional)<input type="month" name="sourceInvoiceMonth" /><small>Blank uses the newest invoice month in a dated statement. Charges are posted in the selected rental month.</small></label>
-        <label>Municipality / body corporate PDF<input type="file" name="pdfFile" accept="application/pdf,.pdf" required /></label>
-        <label>Password (if protected)<input type="password" name="pdfPassword" autocomplete="off" /></label>
-        <p class="muted">Review tenant services and owner expenses together. Each confirmed row is saved to the correct ledger.</p>
-        <button>Extract and review</button>
+      <form asp-controller="SupplierBatch" asp-action="Upload" method="post" enctype="multipart/form-data" class="form-stack">
+        <input type="hidden" name="propertyId" value="@lease.PropertyId" /><input type="hidden" name="leaseId" value="@lease.Id" /><input type="hidden" name="month" value="@month" />
+        <label>Municipality, body corporate or other supplier PDFs<input type="file" name="pdfFiles" accept="application/pdf,.pdf" multiple required /></label>
+        <label>Password (if protected; one password for files in this upload)<input type="password" name="pdfPassword" autocomplete="off" /></label>
+        <p class="muted">Upload up to five PDFs, select the supplier for each, and classify tenant charges and owner expenses in one review. No statements? Close this popup and continue.</p>
+        @if((Model.SupplierTemplates??[]).Count>0){<p class="muted">Configured suppliers: @string.Join(", ",(Model.SupplierTemplates??[]).Select(t=>t.Name))</p>}
+        <a asp-area="Admin" asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@lease.PropertyId">Supplier templates and advanced rules</a>
+        <button>Extract and review PDFs</button>
       </form>
     </dialog>}
     @{ var rent=Model.Statement.Statement.Rows.FirstOrDefault(r=>r.Description=="Rent"&&r.Date>=Model.Month.AddMonths(1)); var nextMonth=Model.Month.AddMonths(1); }

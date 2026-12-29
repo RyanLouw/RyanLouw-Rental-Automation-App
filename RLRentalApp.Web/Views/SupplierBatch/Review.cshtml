@@ -1,0 +1,94 @@
+@model SupplierBatchVm
+@{
+    ViewData["Title"]="Review supplier PDFs";
+    var setup=ViewData["Setup"] is true;
+    var month=Model.Month.ToString("yyyy-MM");
+    var warningCount=Model.Files.Where(f=>!f.Form.Skip).Sum(f=>f.Checks.Count(c=>c.Warning));
+    var types=new[]{("Unclassified","Choose destination"),("Service","Tenant charge"),("Expense","Owner expense (tax)"),("Ignore","Ignore / not a charge"),("Credit","Tenant credit"),("Income","Owner credit / rebate")};
+}
+<section class="heading"><div><h1>Review supplier PDFs</h1><p>@Model.PropertyName · @Model.Month.ToString("MMMM yyyy") · @Model.Files.Count file(s)</p></div>
+@if(setup){<a class="button secondary" asp-area="Admin" asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@Model.PropertyId">Back to supplier setup</a>}
+else if(Model.LeaseId.HasValue){<a class="button secondary" asp-controller="Home" asp-action="Index" asp-route-leaseId="@Model.LeaseId" asp-route-month="@month">Back to dashboard</a>}
+else{<a class="button secondary" asp-controller="Tax" asp-action="Index" asp-route-propertyId="@Model.PropertyId" asp-route-from="@month" asp-route-to="@month">Back to owner records</a>}
+</section>
+<dialog class="rental-dialog review-dialog" id="supplier-batch-review" data-auto-open>
+<div class="dialog-heading"><div><h2>Classify supplier charges</h2><p>Review every uploaded document. Rules and charges are saved only when you confirm. Remembering a rule saves its source description and amount column, not the current amount.</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
+@foreach(var error in Model.UploadErrors){<p class="notice">@error — not included in this review.</p>}
+@if(Model.TenantName is null){<p class="notice">No unique rental contract selected. You can learn tenant rules, but only owner expenses can be posted here.</p>}
+<form asp-action="Review" method="post" class="form-stack" id="supplier-batch-form">
+<div asp-validation-summary="All" class="error"></div>
+<input type="hidden" name="setup" value="@(setup?"true":"false")" />
+<input type="hidden" name="WarningFingerprint" value="@Model.WarningFingerprint" />
+<div class="summary">
+    <div class="card metric"><span>Tenant charges (net)</span><strong id="batch-tenant-total">R 0.00</strong></div>
+    <div class="card metric"><span>Owner expenses (net)</span><strong id="batch-owner-total">R 0.00</strong></div>
+    <div class="card metric"><span>Validation warnings</span><strong>@warningCount</strong></div>
+</div>
+@for(var i=0;i<Model.Files.Count;i++)
+{
+    var file=Model.Files[i];var d=file.Document;var f=file.Form;
+    var prefix=$"Files[{i}]";
+    <section class="card supplier-file" data-supplier-file>
+    <div class="heading"><div><h2>@d.FileName</h2><p>@(d.Candidates.FirstOrDefault(c=>c.InvoiceDate.HasValue)?.InvoiceDate is DateOnly invoiceDate?$"Invoice month: {invoiceDate:yyyy-MM} · ":"")Posting month: @month</p></div>
+    <a asp-controller="Imports" asp-action="Download" asp-route-id="@d.Id" target="_blank" rel="noopener">Original PDF</a></div>
+    <input type="hidden" name="@(prefix).DocumentId" value="@d.Id" />
+    <input type="hidden" name="@(prefix).TemplateId" value="@f.TemplateId" />
+    <input type="hidden" name="@(prefix).TemplateVersion" value="@f.TemplateVersion" />
+    <input type="hidden" name="@(prefix).InvoiceMonth" value="@f.InvoiceMonth" />
+    <div class="field-grid">
+        <label>Supplier template<select name="@(prefix).ChooseTemplateId">
+            <option value="0" selected="@(f.ChooseTemplateId==0)">New supplier — discover charges</option>
+            @foreach(var t in Model.Templates){<option value="@t.Id" selected="@(f.ChooseTemplateId==t.Id)">@t.SupplierType — @t.Name</option>}
+        </select></label>
+        <label>Source invoice month (optional)<input type="month" name="@(prefix).ChooseInvoiceMonth" value="@f.ChooseInvoiceMonth" /><small>Leave blank for the newest dated invoice.</small></label>
+    </div>
+    <div class="action-group"><button class="secondary" type="submit" name="applyIndex" value="@i" formnovalidate>Apply template / invoice month</button>
+        <label class="check-label"><input type="checkbox" name="@(prefix).Skip" value="true" checked="@f.Skip" data-skip-file /> Skip this PDF</label></div>
+    @if(file.Error is not null){<p class="notice">@file.Error</p>}
+    <div class="table-wrap"><table class="import-table"><thead><tr><th>Charge description</th><th>Amount (R)</th><th>Destination</th><th>Amount source / original text</th></tr></thead>
+    <tbody>
+    @for(var j=0;j<f.Rows.Count;j++)
+    {
+        var row=f.Rows[j];var c=d.Candidates.FirstOrDefault(x=>x.Key==row.Key);var rprefix=$"{prefix}.Rows[{j}]";
+        <tr data-charge-row data-duplicate="@(c?.AlreadyImported==true?"true":"false")" class="@(c?.AlreadyImported==true?"imported-row":row.EntryType=="Unclassified"?"unclassified-row":"")">
+        <td><input type="hidden" name="@(rprefix).Key" value="@row.Key" /><input name="@(rprefix).Description" value="@row.Description" maxlength="200" aria-label="Charge description" /></td>
+        <td><input type="number" name="@(rprefix).Amount" value="@row.Amount.ToString(CultureInfo.InvariantCulture)" step="0.01" min="0" aria-label="Amount" data-charge-amount /></td>
+        <td><select name="@(rprefix).EntryType" data-charge-type aria-label="Destination">@foreach(var type in types){<option value="@type.Item1" selected="@(row.EntryType==type.Item1)">@type.Item2</option>}</select>
+        @if(c?.AlreadyImported==true){<small>Already imported — will not post again.</small>}</td>
+        <td class="source-line">
+        @if(c?.AvailableAmounts is {Count:>1} amounts){
+            <label>Amount column<select name="@(rprefix).AmountPosition" data-amount-position>
+            <option value="-1" data-value="@amounts[^1].ToString(CultureInfo.InvariantCulture)" selected="@(row.AmountPosition==-1)">Last: R @amounts[^1].ToString("N2")</option>
+            @for(var a=0;a<amounts.Count;a++){<option value="@(a+1)" data-value="@amounts[a].ToString(CultureInfo.InvariantCulture)" selected="@(row.AmountPosition==a+1||row.AmountPosition < -1&&amounts.Count+row.AmountPosition==a)">Amount @(a+1): R @amounts[a].ToString("N2")</option>}
+            </select></label>
+        }else{<input type="hidden" name="@(rprefix).AmountPosition" value="@row.AmountPosition" />}
+        @(c?.Hint)
+        @if(c is not null){<details><summary>Source text</summary>@c.Raw</details>}
+        </td></tr>
+    }
+    </tbody></table></div>
+    @if(f.Rows.Count==0){<p class="notice">No readable charges detected. Check the original PDF, apply a different template or use manual capture.</p>}
+    <div class="field-grid">
+        <label>Template name<input name="@(prefix).TemplateName" value="@f.TemplateName" maxlength="100" placeholder="e.g. Aloe Ridge body corporate" /></label>
+        <label>Supplier type<select name="@(prefix).SupplierType">@foreach(var type in new[]{"Municipality","Body corporate","Other"}){<option selected="@(type==f.SupplierType)">@type</option>}</select></label>
+    </div>
+    <label class="check-label"><input type="checkbox" name="@(prefix).Remember" value="true" checked="@f.Remember" /> Remember classifications for this supplier (including ignored rows)</label>
+    @foreach(var check in file.Checks){<p class="@(check.Warning?"notice":"muted")"><strong>@check.Description:</strong> @check.Message</p>}
+    <details><summary>Full extracted PDF text</summary><pre class="pdf-text">@d.RawText</pre></details>
+    </section>
+}
+<p id="batch-stale" class="notice" hidden>Selections changed. Check amounts again before posting if there are warnings.</p>
+<button class="secondary" type="submit" name="command" value="check" formnovalidate>Check all amounts</button>
+@if(warningCount>0){<label class="check-label"><input type="checkbox" name="ConfirmWarnings" value="true" checked="@(Model.Form.ConfirmWarnings&&Model.Form.WarningFingerprint==Model.WarningFingerprint)" /> I have checked the warnings against each original PDF.</label>}
+<label>Reason<input name="Reason" value="@Model.Form.Reason" maxlength="500" required /></label>
+<label class="check-label"><input type="checkbox" name="ConfirmReviewed" value="true" checked="@Model.Form.ConfirmReviewed" required /> I have reviewed the classifications and amounts against the original PDFs.</label>
+<div class="action-group">
+<button type="submit" name="command" value="saveTemplates" class="@(setup?"":"secondary")">Save templates only</button>
+<button type="submit" name="command" value="post" class="@(setup?"secondary":"")">Save charges and selected templates</button>
+<button type="button" data-close-dialog class="secondary">Close without saving</button>
+</div>
+</form>
+</dialog>
+<p><button data-open-dialog="supplier-batch-review">Open supplier review</button></p>
+<script src="~/js/rental-dialogs.js" asp-append-version="true" defer></script>
+<script src="~/js/supplier-batch.js" asp-append-version="true" defer></script>

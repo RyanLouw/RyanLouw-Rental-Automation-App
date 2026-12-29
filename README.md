@@ -191,3 +191,7 @@ line-number key scoped to the property, preventing repeated posting even
 when the invoice appears on another statement PDF. Previously posted
 line-key rows from the exact same original PDF are also recognized; older
 imports from different files cannot be guaranteed to match the new key.
+
+### Learn supplier rules from multiple PDFs
+
+From **Administration → Supplier PDF rules → Set up from supplier PDFs**, or the monthly dashboard / owner tax records, select 1–5 PDFs together (10 MB each). No supplier statement is required for a property. In the single review, each PDF gets its own supplier selection, optional invoice month, extracted charges, amount-column selector, and Tenant / Owner expense / Ignore classification. Use **Remember classifications** and **Save templates only** for setup without financial entries. For monthly posting, use **Save charges and selected templates**. The whole posting and template update is transactional. When a known supplier type is unambiguous, the app suggests its active template automatically; otherwise choose the correct one and apply it. Ignore classifications are remembered; unknown lines require explicit review. Owner expenses are records for tax preparation, not determinations of deductibility. Source PDF text and original files remain available. Generic supplier discovery is heuristic and requires review; scans without readable text still need OCR/manual capture. Advanced templates remain available for irregular formats and optional validation thresholds.

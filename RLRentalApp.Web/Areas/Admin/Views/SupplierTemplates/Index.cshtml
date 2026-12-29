@@ -8,12 +8,23 @@
 </form></section>
 @if(property is not null)
 {
+<section class="card">
+<h2>Set up from supplier PDFs</h2>
+<p>Upload the municipality, body corporate or other supplier documents for this property together. Classify the extracted charges and save reusable templates, without posting anything. If this property has no supplier PDFs, there is nothing to configure.</p>
+<form asp-area="" asp-controller="SupplierBatch" asp-action="Upload" method="post" enctype="multipart/form-data" class="form-stack">
+<input type="hidden" name="propertyId" value="@f.PropertyId" /><input type="hidden" name="setup" value="true" />
+<div class="field-grid"><label>Supplier PDFs<input type="file" name="pdfFiles" accept="application/pdf,.pdf" multiple required /></label>
+<label>Example posting month<input type="month" name="month" value="@DateTime.UtcNow.AddHours(2).ToString("yyyy-MM")" required /></label>
+<label>Password (optional; one password for this upload)<input type="password" name="pdfPassword" autocomplete="off" /></label></div>
+<button>Upload and classify PDFs</button>
+</form>
+</section>
 <section class="card"><div class="heading"><div><h2>@property.Name — templates</h2><p>Create one template for each municipality or body corporate PDF layout.</p></div><a class="button secondary" asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="0">+ New template</a></div>
 <div class="table-wrap"><table><thead><tr><th>Template</th><th>Supplier</th><th>Rules</th><th>Status</th><th></th></tr></thead><tbody>
 @foreach(var t in Model.Templates){<tr><td>@t.Name</td><td>@t.SupplierType</td><td>@t.Rules.Count</td><td>@(t.Active?"Active":"Inactive")</td><td><a asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="@t.Id">Edit</a></td></tr>}
 </tbody></table></div>
 @if(Model.Templates.Count==0){<p class="muted">No custom templates yet. Save one for each supplier PDF layout.</p>}</section>
-<section class="card"><h2>@(f.Id==0?"New template":"Edit template")</h2>
+<section class="card"><h2>Advanced rules — @(f.Id==0?"new template":"edit template")</h2>
 <form asp-action="Save" method="post" enctype="multipart/form-data" class="form-stack" id="supplier-form">
 <div asp-validation-summary="All" class="error"></div>
 <input type="hidden" name="Id" value="@f.Id" /><input type="hidden" name="PropertyId" value="@f.PropertyId" /><input type="hidden" name="Version" value="@f.Version" />

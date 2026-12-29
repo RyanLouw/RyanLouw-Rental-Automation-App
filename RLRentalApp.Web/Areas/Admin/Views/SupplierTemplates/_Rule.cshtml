@@ -6,7 +6,7 @@
         <label>Find this text on the PDF<input name="@(prefix).MatchText" value="@Model.MatchText" placeholder="e.g. Water consumption" maxlength="300" required /></label>
         <label>Show as<input name="@(prefix).Description" value="@Model.Description" placeholder="e.g. Water" maxlength="200" required /></label>
         <label>Save to<select name="@(prefix).EntryType">
-            @foreach(var type in new[]{("Service","Tenant — charge"),("Expense","Owner — tax expense"),("Income","Owner — rebate / credit"),("Credit","Tenant — credit")}){<option value="@type.Item1" selected="@(Model.EntryType==type.Item1)">@type.Item2</option>}
+            @foreach(var type in new[]{("Service","Tenant — charge"),("Expense","Owner — tax expense"),("Income","Owner — rebate / credit"),("Credit","Tenant — credit"),("Ignore","Ignore — not imported")}){<option value="@type.Item1" selected="@(Model.EntryType==type.Item1)">@type.Item2</option>}
         </select></label>
         <label>Which amount on the line?<select name="@(prefix).AmountPosition">
             <option value="-1" selected="@(Model.AmountPosition==-1)">Last amount (simple PDF)</option>
@@ -37,6 +37,7 @@
     </details>
     <details class="rule-options" open="@Model.RegexMatch">
         <summary>Advanced text matching</summary>
+        <label class="check-label"><input type="checkbox" name="@(prefix).ExactDescription" value="true" checked="@Model.ExactDescription" /><input type="hidden" name="@(prefix).ExactDescription" value="false" /> Match extracted description exactly (recommended for learned rules)</label>
         <p class="muted">Normally type the words as they appear in the PDF. Separate alternative words with |. For complex formats, use a regular expression.</p>
         <label class="check-label"><input type="checkbox" name="@(prefix).RegexMatch" value="true" checked="@Model.RegexMatch" /><input type="hidden" name="@(prefix).RegexMatch" value="false" /> Use regular expression</label>
     </details>

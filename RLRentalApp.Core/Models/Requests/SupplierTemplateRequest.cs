@@ -5,6 +5,7 @@ public sealed class SupplierRuleRequest
     public string Description {get;set;}="";
     public string MatchText {get;set;}="";
     public bool RegexMatch {get;set;}
+    public bool ExactDescription {get;set;}
     public string EntryType {get;set;}="Service";
     public int AmountPosition {get;set;}=-1;
     public bool Required {get;set;}

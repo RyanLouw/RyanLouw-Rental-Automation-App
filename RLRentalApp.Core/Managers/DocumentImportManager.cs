@@ -14,7 +14,7 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
 {
     public const int MaxPdfBytes=10*1024*1024;
     public async Task<(long? Id,string Message)> PreviewAsync(string kind,int propertyId,int? leaseId,DateOnly month,
-        string name,byte[] bytes,string? password,AuditActorDto actor,CancellationToken ct,int templateId=0,DateOnly? invoiceMonth=null)
+        string name,byte[] bytes,string? password,AuditActorDto actor,CancellationToken ct,int templateId=0,DateOnly? invoiceMonth=null,bool discover=false)
     {
         if(kind is not ("Payment" or "Service" or "Tax" or "Supplier")||propertyId<=0||bytes.Length<5||bytes.Length>MaxPdfBytes||
             !bytes.AsSpan(0,5).SequenceEqual("%PDF-"u8)) return (null,"Choose a valid PDF, up to 10 MB.");
@@ -41,10 +41,10 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
         IReadOnlyList<ImportCandidateDto> rows;
         if(kind=="Supplier")
         {
-            template=templateId==0?DocumentExtractionService.DefaultTemplate(propertyId):
+            template=discover?new SupplierTemplateDto(0,propertyId,"Unconfigured supplier","Other",true,0,[]):templateId==0?DocumentExtractionService.DefaultTemplate(propertyId):
                 (await templates.ListAsync(propertyId,ct)).FirstOrDefault(t=>t.Id==templateId&&t.Active);
             if(template is null)return (null,"Select an active supplier template belonging to this property.");
-            try{var result=extractor.ExtractSupplier(raw,template,month,invoiceMonth);rows=result.Candidates;notices=result.Notices;}
+            try{var result=extractor.ExtractSupplier(raw,template,month,invoiceMonth,discover);rows=result.Candidates;notices=result.Notices;}
             catch(System.Text.RegularExpressions.RegexMatchTimeoutException){return (null,"A supplier rule timed out. Simplify the pattern in Administration.");}
         }
         else
@@ -70,7 +70,7 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
         var ordered=doc.Kind=="Supplier"?doc.Candidates.OrderBy(c=>c.EntryType=="Unclassified"?2:SupplierRuleService.IsOwner(c.EntryType)?1:0):doc.Candidates.AsEnumerable();
         form??=new(){DocumentId=id,Reason="Confirmed PDF import",Rows=ordered.Select(r=>new ImportRowRequest{
             Key=r.Key,Date=r.Date,Description=r.Description,Amount=r.Amount,EntryType=r.EntryType,
-            Selected=doc.Kind=="Supplier"&&!r.AlreadyImported&&r.EntryType!="Unclassified"&&(SupplierRuleService.IsOwner(r.EntryType)||lease is not null)
+            Selected=doc.Kind=="Supplier"&&!r.AlreadyImported&&(SupplierRuleService.IsTenant(r.EntryType)||SupplierRuleService.IsOwner(r.EntryType))&&(SupplierRuleService.IsOwner(r.EntryType)||lease is not null)
         }).ToList()};
         if(doc.Template is null)return new(doc,property.Name,lease?.TenantName,form);
         var (rows,_)=BuildRows(doc,form);
@@ -78,20 +78,20 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
         return new(doc,property.Name,lease?.TenantName,form,checks,SupplierValidationService.Fingerprint(rows,checks));
     }
 
-    private async Task<ImportDocumentDto> AnnotateAsync(ImportDocumentDto doc,CancellationToken ct)
+    internal async Task<ImportDocumentDto> AnnotateAsync(ImportDocumentDto doc,CancellationToken ct)
     {
         var imported=await data.ImportedKeysAsync(doc,ct);
         var ledgerRows=doc.LeaseId.HasValue&&doc.Kind!="Tax"?await ledger.GetLeaseLedgerAsync(doc.LeaseId.Value,ct):null;
         IReadOnlyList<TaxEntryDto> taxRows=doc.Kind is "Tax" or "Supplier"?await tax.GetAsync(doc.PropertyId,doc.Month,doc.Month.AddMonths(1),ct):[];
         return doc with {Candidates=doc.Candidates.Select(c=>{
             var posted=imported.Contains(c.Key);
-            var similar=SupplierRuleService.IsOwner(c.EntryType)?taxRows.Any(e=>e.Date==c.Date&&Math.Abs(e.Amount)==c.Amount):
-                ledgerRows?.Entries.Any(e=>e.Date==c.Date&&Math.Abs(e.Amount)==c.Amount)==true;
+            var similar=(SupplierRuleService.IsOwner(c.EntryType)||c.EntryType=="Unclassified")&&taxRows.Any(e=>e.Date==c.Date&&Math.Abs(e.Amount)==c.Amount)||
+                (SupplierRuleService.IsTenant(c.EntryType)||c.EntryType is "Payment" or "Unclassified")&&ledgerRows?.Entries.Any(e=>e.Date==c.Date&&Math.Abs(e.Amount)==c.Amount)==true;
             return c with {AlreadyImported=posted,Hint=c.Hint+(posted?" Already imported.":similar?" Possible duplicate: same date and amount in existing records.":"")};
         }).ToList()};
     }
 
-    private static (IReadOnlyList<ImportCaptureDto> Rows,string? Error) BuildRows(ImportDocumentDto doc,ImportConfirmRequest request)
+    internal static (IReadOnlyList<ImportCaptureDto> Rows,string? Error) BuildRows(ImportDocumentDto doc,ImportConfirmRequest request)
     {
         var chosen=request.Rows.Where(r=>r.Selected).ToList();
         if(chosen.Count>250)return ([], "Select at most 250 rows.");
@@ -119,7 +119,7 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
         return (result,error);
     }
 
-    private async Task<IReadOnlyList<SupplierCheckDto>> CheckAsync(ImportDocumentDto doc,IReadOnlyList<ImportCaptureDto> rows,CancellationToken ct)
+    internal async Task<IReadOnlyList<SupplierCheckDto>> CheckAsync(ImportDocumentDto doc,IReadOnlyList<ImportCaptureDto> rows,CancellationToken ct)
     {
         if(doc.Template is null)return [];
         var history=await templates.HistoryAsync(doc.PropertyId,doc.Month.AddMonths(-SupplierValidationService.HistoryMonths(doc.Template)),doc.Month.AddMonths(1),ct);

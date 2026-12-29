@@ -53,10 +53,10 @@ public sealed class DocumentExtractionService
         Taxes.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,t.Label.Contains("REBATE",StringComparison.OrdinalIgnoreCase)?"Income":"Expense",-1,false,false,null,null,50,0))
             .Concat(Services.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,"Service",-1,false,false,null,null,50,0))).ToList());
 
-    public SupplierExtractionDto ExtractSupplier(string text,SupplierTemplateDto template,DateOnly month,DateOnly? invoiceMonth=null)
+    public SupplierExtractionDto ExtractSupplier(string text,SupplierTemplateDto template,DateOnly month,DateOnly? invoiceMonth=null,bool discover=false)
     {
         if(SupplierStatementReader.Recognizes(text))
-            return new SupplierStatementReader().Extract(text,template,month,invoiceMonth);
+            return new SupplierStatementReader().Extract(text,template,month,invoiceMonth,discover);
         var items=new List<ImportCandidateDto>();var notices=new List<string>();var lines=text.Split('\n');
         var matchers=template.Rules.Select(SupplierRuleService.BuildMatcher).ToArray();
         for(var i=0;i<lines.Length;i++)
@@ -64,11 +64,21 @@ public sealed class DocumentExtractionService
             var line=lines[i].Trim();
             if(line.Length==0||line.Length>3000||Regex.IsMatch(line,@"^\s*(?:total|balance|amount due|subtotal)\b",RegexOptions.IgnoreCase))continue;
             var amounts=Money.Matches(line);
-            var matches=Enumerable.Range(0,matchers.Length).Where(j=>matchers[j].IsMatch(line)).ToList();
+            var label=DiscoveryLabel(line,amounts);
+            var matches=Enumerable.Range(0,matchers.Length).Where(j=>template.Rules[j].ExactDescription&&!template.Rules[j].RegexMatch?template.Rules[j].MatchText.Equals(label,StringComparison.OrdinalIgnoreCase):matchers[j].IsMatch(line)).ToList();
             if(amounts.Count==0&&matches.Count==0)continue;
             if(items.Count>=250){notices.Add("More than 250 lines need review. Check the remaining original PDF manually.");break;}
             // Only configured charges belong in the suggestions. Do not manufacture a charge from an unmatched amount.
-            if(matches.Count==0)continue;
+            if(matches.Count==0)
+            {
+                if(discover&&label is not null&&amounts.Count>0&&TryMoney(amounts[^1].Groups["value"].Value,out var guessed)&&guessed!=0)
+                {
+                    var isCredit=guessed<0||amounts[^1].Groups["sign"].Value.ToLowerInvariant() is "cr" or "kt" or "ct";
+                    items.Add(new($"line-{i}",month.AddMonths(1).AddDays(-1),label,Math.Abs(guessed),"Unclassified",line,
+                        $"Unclassified line — last of {amounts.Count} monetary values suggested; verify this is a charge, not a total.",null,false,null,null,label,-1,ReadAmounts(amounts),isCredit));
+                }
+                continue;
+            }
             var index=matches[0];var rule=template.Rules[index];var position=rule.AmountPosition>0?rule.AmountPosition-1:amounts.Count+rule.AmountPosition;
             if(position<0||position>=amounts.Count||!TryMoney(amounts[position].Groups["value"].Value,out var amount)||amount==0)
             {
@@ -76,7 +86,8 @@ public sealed class DocumentExtractionService
                 continue;
             }
             var credit=amount<0||amounts[position].Groups["sign"].Value.ToLowerInvariant() is "cr" or "kt" or "ct";
-            var type=rule.AutoCredit&&credit?SupplierRuleService.CreditType(rule.EntryType):rule.EntryType;
+            if(rule.EntryType=="Ignore"&&!discover)continue;
+            var type=rule.EntryType!="Ignore"&&rule.AutoCredit&&credit?SupplierRuleService.CreditType(rule.EntryType):rule.EntryType;
             var hint=$"Rule {index+1}: amount {position+1} of {amounts.Count}.";
             // New/edited rules specify a destination explicitly. A credit-marked charge must never become a positive charge silently.
             if(!rule.AutoCredit&&credit&&(type is "Service" or "Expense"))
@@ -86,9 +97,24 @@ public sealed class DocumentExtractionService
                 notices.Add($"{rule.Description}: the PDF shows a credit/negative amount (line {i+1}). It has not been selected automatically.");
             }
             if(matches.Count>1&&!template.Name.StartsWith("Generic supplier",StringComparison.Ordinal)){hint+=" Multiple rules matched; first rule used.";notices.Add($"{rule.Description}: multiple rules matched line {i+1}; verify rule priority.");}
-            items.Add(new($"line-{i}",month.AddMonths(1).AddDays(-1),rule.Description,Math.Abs(amount),type,line,hint,index));
+            items.Add(new($"line-{i}",month.AddMonths(1).AddDays(-1),rule.Description,Math.Abs(amount),type,line,hint,index,false,null,null,label??rule.MatchText,rule.AmountPosition,ReadAmounts(amounts),credit));
         }
         return new(items,notices.Distinct().ToList());
+    }
+
+    private static IReadOnlyList<decimal> ReadAmounts(MatchCollection amounts)=>
+        amounts.Select(m=>TryMoney(m.Groups["value"].Value,out var value)?Math.Abs(value):0m).ToList();
+
+    private static string? DiscoveryLabel(string line,MatchCollection amounts)
+    {
+        if(amounts.Count==0)return null;
+        var label=Regex.Replace(line[..amounts[0].Index].Trim(),@"\s+"," ");
+        var date=Date.Match(label);if(date.Success)label=label[date.Length..].Trim();
+        label=Regex.Replace(label,@"[\s:=-]+$","");
+        if(label.Length is <2 or >200||!label.Any(char.IsLetter)||Regex.IsMatch(label,
+            @"(?i)\b(?:total(?:s| due)?|sub[- ]?total|balance|brought forward|carried forward|amount due|amount payable|payment(?:s| received)?|bank(?:ing)? details|bank account|deposit received|arrears|age analysis|current charges|previous charges|vat total|tax total|account number|page|statement date)\b"))
+            return null;
+        return label;
     }
 
     private static ImportCandidateDto? ParsePayment(string line,int index,DateOnly month,string? reference)

@@ -19,6 +19,7 @@ public sealed class SupplierValidationService
         for(var i=0;i<template.Rules.Count;i++)
         {
             var rule=template.Rules[i];
+            if(rule.EntryType=="Ignore")continue;
             var rows=selected.Where(r=>candidates.Any(c=>c.Key==r.Key&&c.RuleIndex==i)||
                 !candidates.Any(c=>c.Key==r.Key&&c.RuleIndex.HasValue)&&LabelMatches(r.Description,rule.Description)&&SameDestination(r.EntryType,rule.EntryType)).ToList();
             if(rows.Count==0)
