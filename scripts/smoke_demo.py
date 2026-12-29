@@ -428,3 +428,63 @@ assert "Batch water" in get(f"/Statements?leaseId=2&month={month}").decode()
 owner_page=get(f"/Tax?propertyId=2&from={month}&to={month}").decode()
 assert "Batch rates" in owner_page and "Batch levies" in owner_page and "Batch optional fee" not in owner_page
 print("Multi-file supplier learning, separate templates, setup-only save, remembered ignore and amount position, automatic reuse and atomic multi-PDF post passed.")
+
+# Monthly checklist: manual reconciliation, explicit skip, audited decisions,
+# independent month/property scope and changed-data invalidation.
+def checklist_row(page,step):
+    match=re.search(r'data-checklist-step="'+step+r'" data-checklist-status="([^"]+)"',page)
+    assert match, (step,page[:2000])
+    end=page.find('data-checklist-step="',match.end())
+    part=page[match.start():end if end!=-1 else page.find("Checklist actions never post",match.end())]
+    return match.group(1),Fields(part).values
+
+def checklist_update(page,step,decision,reason=""):
+    _,fields=checklist_row(page,step)
+    return post("/Home/UpdateChecklist",page,{**fields,"Decision":decision,"Reason":reason})
+
+monthly_home=get(f"/?leaseId=1&month={month}").decode()
+assert "Monthly processing" in monthly_home and "Demo Aloe" in monthly_home and "Demo Ridge" in monthly_home
+assert checklist_row(monthly_home,"Payments")[0]=="NeedsReview"
+assert 'value="Reviewed"' not in monthly_home[monthly_home.index('data-checklist-step="Email"'):monthly_home.index("Checklist actions never post")]
+old_fields=checklist_row(monthly_home,"Payments")[1]
+monthly_home=checklist_update(monthly_home,"Payments","Reviewed","Smoke reconciled all payments")
+assert "Monthly checklist updated" in monthly_home and checklist_row(monthly_home,"Payments")[0]=="Reviewed"
+stale=post("/Home/UpdateChecklist",monthly_home,{**old_fields,"Decision":"Reviewed","Reason":"Stale review"})
+assert "changed" in stale and checklist_row(stale,"Payments")[0]=="Reviewed"
+monthly_home=checklist_update(stale,"Services","Reviewed","Smoke services reconciled")
+assert checklist_row(monthly_home,"Services")[0]=="Reviewed"
+monthly_home=checklist_update(monthly_home,"OwnerExpenses","Reviewed","Smoke owner expenses reconciled")
+assert checklist_row(monthly_home,"OwnerExpenses")[0]=="Reviewed"
+assert checklist_row(monthly_home,"Rent")[0]=="Pending"
+missing_reason=checklist_update(monthly_home,"Rent","NotApplicable")
+assert "Enter a reason" in missing_reason and checklist_row(missing_reason,"Rent")[0]=="Pending"
+monthly_home=checklist_update(missing_reason,"Rent","NotApplicable","Smoke rent waived")
+assert checklist_row(monthly_home,"Rent")[0]=="NotApplicable"
+monthly_home=checklist_update(monthly_home,"Fees","Reviewed","Smoke interest and late fees checked")
+assert checklist_row(monthly_home,"Fees")[0]=="Reviewed"
+monthly_home=checklist_update(monthly_home,"Statement","Reviewed","Smoke reviewed current draft")
+assert checklist_row(monthly_home,"Statement")[0]=="Reviewed"
+monthly_home=checklist_update(monthly_home,"Email","Reviewed","Smoke confirmed external email")
+assert checklist_row(monthly_home,"Email")[0]=="Reviewed"
+assert "1 / 2 properties complete" in monthly_home
+assert "Smoke confirmed external email" in get("/Admin/Audit").decode()
+# A new payment invalidates the relevant review and downstream statement/email.
+changed=post("/Home/Capture",monthly_home,{"LeaseId":1,"Month":month,"EntryType":"Payment","Date":date,
+    "Description":"Late smoke payment","Amount":"27.50","Reason":"Smoke ledger changed after review"})
+for step in ("Payments","Fees","Statement","Email"):
+    assert checklist_row(changed,step)[0]=="Changed",(step,checklist_row(changed,step)[0])
+assert checklist_row(changed,"OwnerExpenses")[0]=="Reviewed"
+other_month="2026-01" if month!="2026-01" else "2026-02"
+other=get(f"/?leaseId=1&month={other_month}").decode()
+assert checklist_row(other,"Payments")[0]!="Reviewed"
+different_property=get(f"/?leaseId=2&month={month}").decode()
+assert checklist_row(different_property,"OwnerExpenses")[0]!="Reviewed"
+# An active property with no rental contract can complete its owner-only checklist.
+properties=get("/Admin/Properties").decode()
+vacant=post("/Admin/Properties/Save",properties,{"Name":"Smoke vacant property","AddressLine1":"Demo address","Reason":"Smoke create vacant property"})
+vacant_id=identity(vacant)["Id"]
+vacant_dashboard=get(f"/?propertyId={vacant_id}&month={month}").decode()
+assert "No rental contract selected" in vacant_dashboard and 'data-checklist-step="Payments"' not in vacant_dashboard
+vacant_dashboard=checklist_update(vacant_dashboard,"OwnerExpenses","NotApplicable","Smoke no owner expenses")
+assert checklist_row(vacant_dashboard,"OwnerExpenses")[0]=="NotApplicable"
+print("Monthly property overview, unaffiliated owner-only property, audited review/skip, stale submit, separate periods and changed payment invalidation passed.")

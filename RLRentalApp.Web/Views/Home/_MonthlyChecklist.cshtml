@@ -1,0 +1,53 @@
+@model MonthlyChecklistDto
+@using RLRentalApp.Core.Models.Enums
+@{
+    var selected=Model.Selected;
+    var contract=Model.SelectedContract;
+    var month=Model.Month.ToString("yyyy-MM");
+    var complete=Model.CompletedProperties;
+}
+<section class="card" id="monthly-checklist">
+    <div class="heading checklist-title"><div><h2>Monthly processing · @Model.Month.ToString("MMMM yyyy")</h2><p class="muted">Select a property to see what still needs review.</p></div>
+        <span class="checklist-count">@complete / @Model.Properties.Count properties complete</span>
+    </div>
+    @if(Model.Properties.Count==0){<p>No properties to process. Add a property in Administration.</p>}
+    else{
+        <div class="checklist-properties">
+        @foreach(var property in Model.Properties)
+        {
+            var chosen=property.Property.Id==Model.SelectedPropertyId;
+            var target=property.Contracts.FirstOrDefault()?.Lease.Id;
+            <a class="checklist-property @(chosen?"selected":"")" asp-controller="Home" asp-action="Index" asp-route-propertyId="@property.Property.Id" asp-route-leaseId="@target" asp-route-month="@month" asp-fragment="monthly-checklist" aria-current="@(chosen?"true":null)">
+                <div class="checklist-property-heading"><strong>@property.Property.Name</strong><span class="checklist-count">@property.Completed / @property.Total</span></div>
+                <progress value="@property.Completed" max="@property.Total" aria-label="Monthly progress for @property.Property.Name"></progress>
+                <small>@(property.Contracts.Count==0?"No rental contract · owner records only":property.Contracts.Count==1?property.Contracts[0].Lease.TenantName:$"{property.Contracts.Count} contracts") · @(property.Completed==property.Total?"Complete":"In progress")</small>
+            </a>
+        }
+        </div>
+    }
+    @if(selected is not null)
+    {
+        <div class="checklist-detail">
+        <div class="heading"><div><h2>@selected.Property.Name</h2><p class="muted">@(contract is null?"Owner expenses only":"Tenant: "+contract.Lease.TenantName) · @Model.Month.ToString("MMMM yyyy")</p></div></div>
+        @if(selected.Contracts.Count>1){
+            <div class="action-group checklist-contracts">
+                @foreach(var c in selected.Contracts){<a class="button @(c.Lease.Id==contract?.Lease.Id?"":"secondary")" asp-controller="Home" asp-action="Index" asp-route-leaseId="@c.Lease.Id" asp-route-month="@month" asp-fragment="monthly-checklist">@c.Lease.TenantName · @c.Steps.Count(s=>s.Complete)/@c.Steps.Count</a>}
+            </div>
+        }
+        <div class="checklist-rows">
+            @if(contract is not null){
+                @foreach(var step in contract.Steps.Where(s=>s.Step is MonthlyStep.Payments or MonthlyStep.Services)){
+                    @await Html.PartialAsync("_MonthlyStep",new MonthlyChecklistStepVm(selected.Property.Id,contract.Lease.Id,contract.Lease.Id,Model.Month,step,contract.ExcludeProjectedRent))
+                }
+            }
+            @await Html.PartialAsync("_MonthlyStep",new MonthlyChecklistStepVm(selected.Property.Id,0,contract?.Lease.Id,Model.Month,selected.OwnerExpenses))
+            @if(contract is not null){
+                @foreach(var step in contract.Steps.Where(s=>s.Step is not (MonthlyStep.Payments or MonthlyStep.Services))){
+                    @await Html.PartialAsync("_MonthlyStep",new MonthlyChecklistStepVm(selected.Property.Id,contract.Lease.Id,contract.Lease.Id,Model.Month,step,contract.ExcludeProjectedRent))
+                }
+            }
+        </div>
+        <p class="muted checklist-note">Review confirmations are saved for this month only. Changes to reviewed data may reopen a step. Checklist actions never post charges, send emails or modify the ledger.</p>
+        </div>
+    }
+</section>

@@ -22,6 +22,13 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
     protected override void OnModelCreating(ModelBuilder m)
     {
         DocumentImportMappings.Configure(m);
+        m.Entity<MonthlyChecklistEntity>(e=>{
+            e.ToTable("v2_monthly_checklist");
+            e.HasKey(x=>new {x.PropertyId,x.LeaseScopeId,x.Month,x.Step});
+            e.Property(x=>x.Step).HasConversion<string>();
+            e.Property(x=>x.Decision).HasConversion<string>();
+            e.Property(x=>x.Version).IsConcurrencyToken();
+        });
         m.Entity<SupplierTemplateEntity>(e=>{
             e.ToTable("v2_supplier_template");e.HasKey(x=>x.Id);
             e.Property(x=>x.RulesJson).HasColumnType("jsonb");

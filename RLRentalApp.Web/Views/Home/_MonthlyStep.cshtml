@@ -1,0 +1,57 @@
+@model MonthlyChecklistStepVm
+@using RLRentalApp.Core.Models.Enums
+@{
+    var step=Model.Step;
+    var status=step.Status switch{MonthlyStatus.NeedsReview=>"Review needed",MonthlyStatus.NotApplicable=>"Not applicable",MonthlyStatus.Changed=>"Changed — review again",_=>step.Status.ToString()};
+    var month=Model.Month.ToString("yyyy-MM");
+}
+<div class="checklist-row" data-checklist-step="@step.Step" data-checklist-status="@step.Status">
+    <div class="checklist-step-icon @(step.Complete?"done":"")" aria-hidden="true">@(step.Complete?"✓":"○")</div>
+    <div class="checklist-step-info">
+        <div class="checklist-step-title"><strong>@step.Label</strong><span class="checklist-badge @(step.Complete?"done":step.Status is MonthlyStatus.Changed or MonthlyStatus.NeedsReview?"warning":"pending")">@status</span></div>
+        <p>@step.Detail</p>
+        @if(step.Saved is {Decision:not MonthlyDecision.Pending} saved){<small class="muted">Last decision: @saved.Decision · @saved.ActorName · @saved.ChangedAt.ToOffset(TimeSpan.FromHours(2)).ToString("dd MMM yyyy HH:mm") · @saved.Reason</small>}
+        <div class="checklist-links">
+            @switch(step.Step)
+            {
+                case MonthlyStep.Payments:
+                    <button type="button" class="checklist-link" data-open-dialog="capture-payment">Capture / import payments</button>
+                    break;
+                case MonthlyStep.Services:
+                    <button type="button" class="checklist-link" data-open-dialog="capture-supplier">Upload supplier PDFs</button>
+                    <button type="button" class="checklist-link" data-open-dialog="capture-service">Manual services</button>
+                    break;
+                case MonthlyStep.OwnerExpenses:
+                    <a asp-controller="Tax" asp-action="Index" asp-route-propertyId="@Model.PropertyId" asp-route-from="@month" asp-route-to="@month">Open owner records</a>
+                    break;
+                case MonthlyStep.Rent:
+                    <button type="button" class="checklist-link" data-open-dialog="capture-rent">Review rent</button>
+                    break;
+                case MonthlyStep.Fees:
+                    <a asp-controller="Statements" asp-action="Index" asp-route-leaseId="@Model.LeaseScopeId" asp-route-month="@month" asp-route-includeNextRent="@(!Model.ExcludeProjectedRent)" asp-fragment="interest-preview">Open interest preview</a>
+                    break;
+                case MonthlyStep.Statement:
+                    <a asp-controller="Statements" asp-action="Index" asp-route-leaseId="@Model.LeaseScopeId" asp-route-month="@month" asp-route-includeNextRent="@(!Model.ExcludeProjectedRent)">Review statement / PDF</a>
+                    break;
+            }
+        </div>
+    </div>
+    @if(step.CanReview||step.CanSkip||step.CanReopen)
+    {
+        <form method="post" asp-controller="Home" asp-action="UpdateChecklist" class="checklist-actions">
+            <input type="hidden" name="PropertyId" value="@Model.PropertyId" />
+            <input type="hidden" name="LeaseScopeId" value="@Model.LeaseScopeId" />
+            <input type="hidden" name="ReturnLeaseId" value="@Model.ReturnLeaseId" />
+            <input type="hidden" name="Month" value="@month" />
+            <input type="hidden" name="Step" value="@step.Step" />
+            <input type="hidden" name="Version" value="@(step.Saved?.Version??0)" />
+            <input type="hidden" name="Fingerprint" value="@step.Fingerprint" />
+            <input name="Reason" maxlength="500" placeholder="Reason (required to skip / reopen)" aria-label="Reason for @step.Label" />
+            <div class="action-group">
+                @if(step.CanReview){<button type="submit" name="Decision" value="Reviewed">@(step.Step==MonthlyStep.Email?"Confirm sent externally":"Mark reviewed")</button>}
+                @if(step.CanSkip){<button type="submit" class="secondary" name="Decision" value="NotApplicable">Not applicable</button>}
+                @if(step.CanReopen){<button type="submit" class="secondary" name="Decision" value="Pending">Reopen</button>}
+            </div>
+        </form>
+    }
+</div>

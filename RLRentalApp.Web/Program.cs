@@ -41,6 +41,8 @@ builder.Services.AddScoped<TenantManager>();
 builder.Services.AddScoped<LeaseManager>();
 builder.Services.AddScoped<AdminAuditManager>();
 builder.Services.AddScoped<DashboardManager>();
+builder.Services.AddScoped<MonthlyChecklistManager>();
+builder.Services.AddSingleton<MonthlyChecklistService>();
 builder.Services.AddScoped<DocumentImportManager>();
 builder.Services.AddScoped<SupplierBatchManager>();
 builder.Services.AddSingleton<SupplierLearningService>();

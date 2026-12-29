@@ -44,7 +44,7 @@
   </table>
   <div class="total"><span>Amount payable by @statement.DueDate.ToString("dd MMM yyyy")</span><strong>R @Money(statement.Total)</strong></div>
 </section>
-<section class="card table-wrap">
+<section class="card table-wrap" id="interest-preview">
   <h2>Interest preview</h2>
   <p>@Model.Settings.AnnualInterestRate.ToString("P2", culture) annual simple interest on the posted net balance at day @Model.Settings.DueDay, reduced by subsequent payments through month-end. Not posted or included in the statement.</p>
   <table>

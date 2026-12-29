@@ -1,6 +1,6 @@
 @model TaxPageVm
 @{ViewData["Title"]="Tax records";var report=Model.Report;var from=Model.From.ToString("yyyy-MM");var to=Model.To.ToString("yyyy-MM");var culture=CultureInfo.GetCultureInfo("en-ZA");}
-<section class="heading"><div><h1>Property tax records</h1><p>Recorded owner income, expenses and rebates, separate from tenant charges.</p></div><a class="button secondary" asp-controller="Home" asp-action="Index">Monthly dashboard</a></section>
+<section class="heading"><div><h1>Property tax records</h1><p>Recorded owner income, expenses and rebates, separate from tenant charges.</p></div><a class="button secondary" asp-controller="Home" asp-action="Index" asp-route-propertyId="@Model.PropertyId" asp-route-month="@to">Monthly dashboard</a></section>
 <section class="card filters"><form method="get"><label for="propertyId">Property</label><select name="propertyId" id="propertyId">@foreach(var p in Model.Properties){<option value="@p.Id" selected="@(p.Id==Model.PropertyId)">@p.Name @(p.IsActive?"":"(Archived)")</option>}</select><label for="from">From</label><input id="from" type="month" name="from" value="@from" required /><label for="to">To</label><input id="to" type="month" name="to" value="@to" required /><button>Load report</button></form></section>
 @if(report is not null)
 {

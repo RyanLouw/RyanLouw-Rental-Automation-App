@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using RLRentalApp.Core.Managers;
 using RLRentalApp.Core.Models.DTOs;
 using RLRentalApp.Core.Models.Requests;
@@ -7,13 +8,23 @@ using RLRentalApp.Web.Services;
 
 namespace RLRentalApp.Web.Controllers;
 
-public sealed class HomeController(DashboardManager manager) : Controller
+public sealed class HomeController(DashboardManager manager,MonthlyChecklistManager checklist) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(int? leaseId,string? month,CancellationToken ct)
+    public async Task<IActionResult> Index(int? leaseId,string? month,CancellationToken ct,int? propertyId=null)
     {
         if (!ProcessingMonth.TryParse(month,out var period)) return BadRequest("Select a valid month.");
-        return View(await manager.GetAsync(leaseId,period,ct));
+        return View(await manager.GetAsync(leaseId,period,ct,propertyId,User.IsInRole("Admin")));
+    }
+    [HttpPost,Authorize(Roles="Admin")]
+    public async Task<IActionResult> UpdateChecklist(MonthlyChecklistRequest request,CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(request.Month)||!ProcessingMonth.TryParse(request.Month,out var period))return BadRequest("Select a valid processing month.");
+        if(!ModelState.IsValid){TempData["Error"]="Invalid checklist selection.";return RedirectToAction(nameof(Index),new {leaseId=request.ReturnLeaseId,propertyId=request.PropertyId,month=request.Month});}
+        var actor=new AuditActorDto(User.FindFirstValue(ClaimTypes.NameIdentifier)??"",User.Identity?.Name??"");
+        var result=await checklist.UpdateAsync(request,period,actor,ct);
+        TempData[result.Success?"Success":"Error"]=result.Message;
+        return RedirectToAction(nameof(Index),"Home",new {leaseId=request.ReturnLeaseId,propertyId=request.PropertyId,month=request.Month},"monthly-checklist");
     }
     [HttpGet]
     public async Task<IActionResult> Capture(int leaseId,string? month,string? type,CancellationToken ct)

@@ -10,15 +10,18 @@
 <section class="card filters"><form method="get">
   <label for="leaseId">Property / tenant / contract</label>
   <select id="leaseId" name="leaseId">
+    @if(lease is null){<option value="" selected>No contract selected</option>}
     @foreach(var item in Model.Leases){<option value="@item.Id" selected="@(item.Id==lease?.Id)">@item.PropertyName — @item.TenantName (@item.StartDate.ToString("MMM yyyy") – @(item.EndDate?.ToString("MMM yyyy")??"ongoing"))</option>}
   </select>
+  <input type="hidden" name="propertyId" value="@(Model.Checklist?.SelectedPropertyId)" />
   <label for="month">Processing month</label><input id="month" type="month" name="month" value="@month" required />
   <button>Load month</button>
 </form></section>
+@if(Model.Checklist is not null){@await Html.PartialAsync("_MonthlyChecklist",Model.Checklist)}
 @if(lease is not null && Model.Statement is not null)
 {
   <section class="heading"><div><h2>@lease.PropertyName — @lease.TenantName</h2><p class="muted">@Model.Month.ToString("MMMM yyyy") transactions</p></div>
-    <a class="button" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@lease.Id" asp-route-month="@month">Review statement</a></section>
+    <a class="button" asp-controller="Statements" asp-action="Index" asp-route-leaseId="@lease.Id" asp-route-month="@month" asp-route-includeNextRent="@Model.Statement.IncludeNextRent">Review statement</a></section>
   <section class="summary">
     <div class="card metric"><span>Payments received</span><strong>R @Money(Model.MonthlyPayments)</strong></div>
     <div class="card metric"><span>Services captured</span><strong>R @Money(Model.MonthlyServices)</strong></div>
@@ -99,6 +102,8 @@
     @if(User.IsInRole("Admin")){<p><a asp-area="Admin" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@lease.Id" asp-route-month="@month">Open full historical ledger</a></p>}
   </section>
 }
-else{<section class="card"><h2>No contract selected</h2><p>Create a property, tenant and contract in Administration to begin.</p></section>}
+else{<section class="card"><h2>No rental contract selected</h2>
+@if(Model.Checklist?.Selected is not null){<p>Owner expenses can still be captured without a tenant or rental contract.</p><a class="button" asp-controller="Tax" asp-action="Index" asp-route-propertyId="@Model.Checklist.Selected.Property.Id" asp-route-from="@month" asp-route-to="@month">Open owner records</a>}
+else{<p>Create a property, tenant and contract in Administration to begin.</p>}</section>}
 
 <script src="~/js/rental-dialogs.js" asp-append-version="true" defer></script>

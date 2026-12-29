@@ -10,5 +10,5 @@ public sealed record LeaseAdminVm(IReadOnlyList<LeaseAdminDto> Leases, IReadOnly
 public sealed record AdminAuditVm(IReadOnlyList<AdminAuditDto> Administration, IReadOnlyList<LedgerAuditDto> Ledger);
 public sealed record DashboardVm(DateOnly Month, IReadOnlyList<LeaseDto> Leases, LeaseDto? Selected,
     int ActiveProperties, int ActiveLeases, decimal MonthlyPayments, decimal MonthlyServices,
-    StatementVm? Statement, IReadOnlyList<LedgerEntryDto> MonthlyEntries,IReadOnlyList<SupplierTemplateDto>? SupplierTemplates=null);
+    StatementVm? Statement, IReadOnlyList<LedgerEntryDto> MonthlyEntries,IReadOnlyList<SupplierTemplateDto>? SupplierTemplates=null,MonthlyChecklistDto? Checklist=null);
 public sealed record CaptureVm(CaptureTransactionRequest Form, LeaseDto Lease);
