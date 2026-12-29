@@ -7,7 +7,7 @@
     var complete=Model.CompletedProperties;
 }
 <section class="card" id="monthly-checklist">
-    <div class="heading checklist-title"><div><h2>Monthly processing · @Model.Month.ToString("MMMM yyyy")</h2><p class="muted">Select a property to see what still needs review.</p></div>
+    <div class="heading checklist-title"><div><h2>Monthly processing · @Model.Month.ToString("MMMM yyyy")</h2><p class="muted">Progress counts reviewed steps. Posted rent still needs confirmation.</p></div>
         <span class="checklist-count">@complete / @Model.Properties.Count properties complete</span>
     </div>
     @if(Model.Properties.Count==0){<p>No properties to process. Add a property in Administration.</p>}
@@ -20,7 +20,8 @@
             <a class="checklist-property @(chosen?"selected":"")" asp-controller="Home" asp-action="Index" asp-route-propertyId="@property.Property.Id" asp-route-leaseId="@target" asp-route-month="@month" asp-fragment="monthly-checklist" aria-current="@(chosen?"true":null)">
                 <div class="checklist-property-heading"><strong>@property.Property.Name</strong><span class="checklist-count">@property.Completed / @property.Total</span></div>
                 <progress value="@property.Completed" max="@property.Total" aria-label="Monthly progress for @property.Property.Name"></progress>
-                <small>@(property.Contracts.Count==0?"No rental contract · owner records only":property.Contracts.Count==1?property.Contracts[0].Lease.TenantName:$"{property.Contracts.Count} contracts") · @(property.Completed==property.Total?"Complete":"In progress")</small>
+                <small>@(property.Contracts.Count==0?"No rental contract · owner records":property.Contracts.Count==1?property.Contracts[0].Lease.TenantName:$"{property.Contracts.Count} contracts") · @(property.IsComplete?"Complete":"In progress")</small>
+                @if(property.RentHistory is {Unresolved:>0} h){<small class="checklist-badge warning">@h.Unresolved rent history issue(s)</small>}
             </a>
         }
         </div>
@@ -31,9 +32,10 @@
         <div class="heading"><div><h2>@selected.Property.Name</h2><p class="muted">@(contract is null?"Owner expenses only":"Tenant: "+contract.Lease.TenantName) · @Model.Month.ToString("MMMM yyyy")</p></div></div>
         @if(selected.Contracts.Count>1){
             <div class="action-group checklist-contracts">
-                @foreach(var c in selected.Contracts){<a class="button @(c.Lease.Id==contract?.Lease.Id?"":"secondary")" asp-controller="Home" asp-action="Index" asp-route-leaseId="@c.Lease.Id" asp-route-month="@month" asp-fragment="monthly-checklist">@c.Lease.TenantName · @c.Steps.Count(s=>s.Complete)/@c.Steps.Count</a>}
+                @foreach(var c in selected.Contracts){<a class="button @(c.Lease.Id==contract?.Lease.Id?"":"secondary")" asp-controller="Home" asp-action="Index" asp-route-leaseId="@c.Lease.Id" asp-route-month="@month" asp-fragment="monthly-checklist">@c.Lease.TenantName @(c.Lease.StartDate>=Model.Month.AddMonths(1)?"(incoming)":c.Lease.EndDate is { } end&&end<Model.Month.AddMonths(1)?"(outgoing / final services)":"") · @c.Steps.Count(s=>s.Complete)/@c.Steps.Count</a>}
             </div>
         }
+        @await Html.PartialAsync("_RentHistory",new RentHistoryVm(selected,Model.Month,contract?.Lease.Id))
         <div class="checklist-rows">
             @if(contract is not null){
                 @foreach(var step in contract.Steps.Where(s=>s.Step is MonthlyStep.Payments or MonthlyStep.Services)){

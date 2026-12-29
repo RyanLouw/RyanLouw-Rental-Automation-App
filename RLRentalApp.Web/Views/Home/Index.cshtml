@@ -81,7 +81,8 @@
     @{ var rent=Model.Statement.Statement.Rows.FirstOrDefault(r=>r.Description=="Rent"&&r.Date>=Model.Month.AddMonths(1)); var nextMonth=Model.Month.AddMonths(1); }
     <dialog class="rental-dialog" id="capture-rent"><div class="dialog-heading"><div><h2>Rent · @nextMonth.ToString("MMMM yyyy")</h2><p>@lease.PropertyName — @lease.TenantName</p></div><button type="button" class="secondary" data-close-dialog>Close</button></div>
       @if(rent is {IsProjected:false}){<p class="notice">Rent has already been posted for the next month. Correct it in the historical ledger if necessary.</p>}
-      else if(rent is null){<p class="notice">No next-month rent is suggested for this contract. Services can still be captured.</p>}
+      else if(rent is null){<p class="notice">No next-month rent is suggested for this contract. Services can still be captured.</p>
+        @if(lease.StartDate>nextMonth&&lease.StartDate<nextMonth.AddMonths(1)){<p>Contract starts partway through the month. <a asp-action="Capture" asp-route-leaseId="@lease.Id" asp-route-month="@month" asp-route-type="Rent">Capture the agreed partial rent manually</a>.</p>}}
       else{
         <form asp-action="Capture" method="post" class="form-stack">
           <input type="hidden" name="LeaseId" value="@lease.Id" /><input type="hidden" name="Month" value="@month" /><input type="hidden" name="EntryType" value="Rent" /><input type="hidden" name="Description" value="Rent" /><input type="hidden" name="Date" value="@nextMonth.ToString("yyyy-MM-dd")" />

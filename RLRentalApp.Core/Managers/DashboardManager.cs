@@ -18,7 +18,7 @@ public sealed class DashboardManager(ILedgerDataAccess ledger, IPropertyAdminDat
         var active = leases.Where(l=>l.StartDate < next && (l.EndDate is null || l.EndDate >= start)).ToList();
         var allProperties=await properties.GetAsync(ct);
         var selected = leaseId.HasValue ? leases.FirstOrDefault(l=>l.Id==leaseId) :
-            propertyId.HasValue?leases.FirstOrDefault(l=>l.PropertyId==propertyId&&MonthlyChecklistService.Relevant(l,start)):
+            propertyId.HasValue?leases.Where(l=>l.PropertyId==propertyId&&MonthlyChecklistService.Relevant(l,start)).OrderByDescending(l=>RentHistoryService.Active(l,start)).ThenByDescending(l=>l.StartDate).FirstOrDefault():
             active.FirstOrDefault()??leases.FirstOrDefault(l=>MonthlyChecklistService.Relevant(l,start));
         var selectedProperty=selected?.PropertyId??allProperties.FirstOrDefault(p=>p.Id==propertyId)?.Id??allProperties.FirstOrDefault(p=>p.IsActive)?.Id;
         var propertyCount = allProperties.Count(p=>p.IsActive);

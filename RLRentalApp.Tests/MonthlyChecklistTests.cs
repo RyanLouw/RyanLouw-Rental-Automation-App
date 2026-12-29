@@ -27,18 +27,19 @@ public sealed class MonthlyChecklistTests
         new(Property.Id,step.Step==MonthlyStep.OwnerExpenses?0:Lease.Id,month??Month,step.Step,decision,step.Fingerprint,1,"Test review","Demo admin",DateTimeOffset.UnixEpoch);
 
     [Fact]
-    public void ImportedRowsNeedReviewAndRentActuallyPostedCompletesStep()
+    public void ImportedRowsAndAlreadyPostedRentRequireReview()
     {
-        var evidence=Empty with {Ledger=[Entry(1,Month.AddDays(4),"Payment",-300),Entry(2,Month.AddDays(5),"Service",100),Entry(3,Month.AddMonths(1),"Rent",5000)]};
+        var evidence=Empty with {Ledger=[Entry(1,Month.AddDays(4),"Payment",-300),Entry(2,Month.AddDays(5),"Service",100),Entry(3,Month.AddMonths(1),"Rent",5000)],Rates=[new(Lease.Id,new(Month,5000))]};
         var page=Build(evidence);
         Assert.Equal(MonthlyStatus.NeedsReview,Step(page,MonthlyStep.Payments).Status);
         Assert.Equal(MonthlyStatus.NeedsReview,Step(page,MonthlyStep.Services).Status);
-        Assert.Equal(MonthlyStatus.Posted,Step(page,MonthlyStep.Rent).Status);
+        Assert.Equal(MonthlyStatus.NeedsReview,Step(page,MonthlyStep.Rent).Status);
+        Assert.True(Step(page,MonthlyStep.Rent).CanReview);
         Assert.False(Step(page,MonthlyStep.Payments).CanSkip);
         Assert.False(Step(page,MonthlyStep.Statement).CanReview);
         Assert.False(Step(page,MonthlyStep.Email).CanReview);
         Assert.Equal(7,page.Total);
-        Assert.Equal(1,page.Completed);
+        Assert.Equal(0,page.Completed);
     }
 
     [Fact]

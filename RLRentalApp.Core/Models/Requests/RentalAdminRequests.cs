@@ -8,6 +8,7 @@ public sealed class PropertyRequest
     public string? AddressLine1 { get; set; }
     public string? AddressLine2 { get; set; }
     public string? Notes { get; set; }
+    public DateOnly? RentTrackingStart { get; set; }
     public string Reason { get; set; } = "";
 }
 public sealed class TenantRequest

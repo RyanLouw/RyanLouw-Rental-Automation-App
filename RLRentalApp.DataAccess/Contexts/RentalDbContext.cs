@@ -22,6 +22,11 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
     protected override void OnModelCreating(ModelBuilder m)
     {
         DocumentImportMappings.Configure(m);
+        m.Entity<RentHistoryReviewEntity>(e=>{
+            e.ToTable("v2_rent_history_review");
+            e.HasKey(x=>new {x.PropertyId,x.LeaseScopeId,x.Month});
+            e.Property(x=>x.Version).IsConcurrencyToken();
+        });
         m.Entity<MonthlyChecklistEntity>(e=>{
             e.ToTable("v2_monthly_checklist");
             e.HasKey(x=>new {x.PropertyId,x.LeaseScopeId,x.Month,x.Step});
@@ -53,6 +58,8 @@ public sealed class RentalDbContext(DbContextOptions<RentalDbContext> options) :
             e.Property(x => x.AddressLine2).HasColumnName("address_line2");
             e.Property(x => x.Notes).HasColumnName("notes");
             e.Property(x => x.IsActive).HasColumnName("is_active");
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp without time zone").HasDefaultValueSql("now()");
+            e.Property(x => x.RentTrackingStart).HasColumnName("v2_rent_tracking_start");
             e.Property(x => x.Version).HasColumnName("v2_version").IsConcurrencyToken();
         });
         m.Entity<TenantEntity>(e =>
