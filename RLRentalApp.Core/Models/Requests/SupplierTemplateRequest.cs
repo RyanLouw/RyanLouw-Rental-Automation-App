@@ -7,12 +7,11 @@ public sealed class SupplierRuleRequest
     public bool RegexMatch {get;set;}
     public string EntryType {get;set;}="Service";
     public int AmountPosition {get;set;}=-1;
-    public bool AutoCredit {get;set;}=true;
     public bool Required {get;set;}
     public decimal? Minimum {get;set;}
     public decimal? Maximum {get;set;}
     public decimal? DeviationPercent {get;set;}=50;
-    public int HistoryMonths {get;set;}=6;
+    public int HistoryMonths {get;set;}=0;
 }
 public sealed class SupplierTemplateRequest
 {

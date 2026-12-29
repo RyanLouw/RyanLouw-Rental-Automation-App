@@ -50,8 +50,8 @@ public sealed class DocumentExtractionService
     }
 
     public static SupplierTemplateDto DefaultTemplate(int propertyId)=>new(0,propertyId,"Generic supplier (review carefully)","Other",true,0,
-        Taxes.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,t.Label.Contains("REBATE",StringComparison.OrdinalIgnoreCase)?"Income":"Expense",-1,true,false,null,null,50,6))
-            .Concat(Services.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,"Service",-1,true,false,null,null,50,6))).ToList());
+        Taxes.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,t.Label.Contains("REBATE",StringComparison.OrdinalIgnoreCase)?"Income":"Expense",-1,false,false,null,null,50,0))
+            .Concat(Services.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,"Service",-1,false,false,null,null,50,0))).ToList());
 
     public SupplierExtractionDto ExtractSupplier(string text,SupplierTemplateDto template,DateOnly month)
     {
@@ -81,6 +81,13 @@ public sealed class DocumentExtractionService
             var credit=amount<0||amounts[position].Groups["sign"].Value.ToLowerInvariant() is "cr" or "kt" or "ct";
             var type=rule.AutoCredit&&credit?SupplierRuleService.CreditType(rule.EntryType):rule.EntryType;
             var hint=$"Rule {index+1}: amount {position+1} of {amounts.Count}.";
+            // New/edited rules specify a destination explicitly. A credit-marked charge must never become a positive charge silently.
+            if(!rule.AutoCredit&&credit&&(type is "Service" or "Expense"))
+            {
+                type="Unclassified";
+                hint+=" PDF marks this as a credit or negative amount. Verify and choose a destination manually.";
+                notices.Add($"{rule.Description}: the PDF shows a credit/negative amount (line {i+1}). It has not been selected automatically.");
+            }
             if(matches.Count>1&&!template.Name.StartsWith("Generic supplier",StringComparison.Ordinal)){hint+=" Multiple rules matched; first rule used.";notices.Add($"{rule.Description}: multiple rules matched line {i+1}; verify rule priority.");}
             items.Add(new($"line-{i}",month.AddMonths(1).AddDays(-1),rule.Description,Math.Abs(amount),type,line,hint,index));
         }

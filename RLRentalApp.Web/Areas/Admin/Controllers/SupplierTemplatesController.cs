@@ -9,7 +9,7 @@ namespace RLRentalApp.Web.Areas.Admin.Controllers;
 public sealed class SupplierTemplatesController(SupplierTemplateManager manager) : AdminControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Index(int? propertyId,int? id,CancellationToken ct)=>View(await manager.GetAsync(propertyId,id,ct));
+    public async Task<IActionResult> Index(int? propertyId,int? id,CancellationToken ct,bool useDefaults=false)=>View(await manager.GetAsync(propertyId,id,ct,useDefaults:useDefaults));
 
     [HttpPost,RequestSizeLimit(12*1024*1024)]
     public async Task<IActionResult> Save(SupplierTemplateRequest request,CancellationToken ct)

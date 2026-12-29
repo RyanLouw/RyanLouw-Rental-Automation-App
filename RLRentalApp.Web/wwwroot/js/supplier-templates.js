@@ -1,16 +1,30 @@
 document.addEventListener("DOMContentLoaded", () => {
     const rules = document.getElementById("supplier-rules");
     if (!rules) return;
+    function showHistory(rule) {
+        const history=rule.querySelector("[data-history]");
+        const deviation=rule.querySelector("[data-deviation]");
+        deviation.hidden=Number(history.value)===0;
+    }
     function renumber() {
         [...rules.querySelectorAll("[data-rule]")].forEach((rule,index) => {
             rule.querySelector("[data-rule-number]").textContent = index+1;
             rule.querySelectorAll("[name]").forEach(input => input.name=input.name.replace(/^Rules\[\d+\]/, `Rules[${index}]`));
+            showHistory(rule);
         });
     }
-    document.getElementById("supplier-add-rule").addEventListener("click", () => {
-        if (rules.children.length>=60) return;
-        rules.append(document.getElementById("supplier-rule-template").content.cloneNode(true));
-        renumber();
+    document.querySelectorAll("[data-add-type]").forEach(button=>{
+        button.addEventListener("click",()=>{
+            if (rules.children.length>=60) return;
+            const row=document.getElementById("supplier-rule-template").content.cloneNode(true);
+            row.querySelector('select[name$=".EntryType"]').value=button.dataset.addType;
+            rules.append(row);
+            renumber();
+            rules.lastElementChild.querySelector('input[name$=".MatchText"]').focus();
+        });
+    });
+    rules.addEventListener("change",event=>{
+        if(event.target.matches("[data-history]"))showHistory(event.target.closest("[data-rule]"));
     });
     rules.addEventListener("click",event=>{
         const button=event.target.closest("button");

@@ -8,6 +8,8 @@ namespace RLRentalApp.Core.Services;
 /// <summary>Checks proposed monthly totals against property history, never changes a monetary value.</summary>
 public sealed class SupplierValidationService
 {
+    public static int HistoryMonths(SupplierTemplateDto template)=>template.Rules.Where(r=>r.DeviationPercent>0).Select(r=>r.HistoryMonths).DefaultIfEmpty(0).Max();
+
     public IReadOnlyList<SupplierCheckDto> Check(SupplierTemplateDto template,DateOnly month,
         IReadOnlyList<ImportCandidateDto> candidates,IReadOnlyList<ImportCaptureDto> selected,IReadOnlyList<SupplierHistoryDto> history,
         IReadOnlyList<string>? notices=null)
@@ -36,9 +38,9 @@ public sealed class SupplierValidationService
                 if(rule.Maximum is { } max&&total>max)checks.Add(new(rule.Description,$"Proposed month total {Money(total)} exceeds the maximum {Money(max)}.",true));
                 var samples=matching.Where(h=>h.Date<month&&h.Date>=month.AddMonths(-rule.HistoryMonths))
                     .GroupBy(h=>new{h.Date.Year,h.Date.Month}).Select(g=>g.Sum(h=>Math.Abs(h.Amount))).ToList();
-                if(rule.DeviationPercent is decimal pct&&pct>0)
+                if(rule.HistoryMonths>0&&rule.DeviationPercent is decimal pct&&pct>0)
                 {
-                    if(samples.Count<2||samples.Average()==0)
+                    if(samples.Count<Math.Min(2,rule.HistoryMonths)||samples.Average()==0)
                     {
                         checks.Add(new(rule.Description,$"Proposed month total {Money(total)}; insufficient comparable history ({samples.Count} recorded months).",false));
                     }

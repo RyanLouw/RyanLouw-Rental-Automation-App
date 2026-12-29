@@ -2,13 +2,13 @@
 @using RLRentalApp.Core.Models.Requests
 @using Microsoft.AspNetCore.Mvc.ViewFeatures
 @{ViewData["Title"]="Supplier PDF rules";var f=Model.Form;var property=Model.Properties.FirstOrDefault(p=>p.Id==f.PropertyId);}
-<section class="heading"><div><h1>Supplier PDF rules</h1><p>Configure municipality and body corporate extraction separately for each property.</p></div></section>
+<section class="heading"><div><h1>Supplier PDF rules</h1><p>Teach the app which charges to find on a supplier PDF, and where to save them.</p></div></section>
 <section class="card filters"><form method="get">
 <label for="propertyId">Property</label><select name="propertyId" id="propertyId">@foreach(var p in Model.Properties){<option value="@p.Id" selected="@(p.Id==f.PropertyId)">@p.Name</option>}</select><button>Load property</button>
 </form></section>
 @if(property is not null)
 {
-<section class="card"><div class="heading"><div><h2>@property.Name — templates</h2><p>Choose a template to edit or start from the generic rules.</p></div><a class="button secondary" asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="0">+ New template</a></div>
+<section class="card"><div class="heading"><div><h2>@property.Name — templates</h2><p>Create one template for each municipality or body corporate PDF layout.</p></div><a class="button secondary" asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="0">+ New template</a></div>
 <div class="table-wrap"><table><thead><tr><th>Template</th><th>Supplier</th><th>Rules</th><th>Status</th><th></th></tr></thead><tbody>
 @foreach(var t in Model.Templates){<tr><td>@t.Name</td><td>@t.SupplierType</td><td>@t.Rules.Count</td><td>@(t.Active?"Active":"Inactive")</td><td><a asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="@t.Id">Edit</a></td></tr>}
 </tbody></table></div>
@@ -20,16 +20,17 @@
 <div class="field-grid"><label>Template name<input name="Name" value="@f.Name" maxlength="100" required /></label>
 <label>Supplier type<select name="SupplierType">@foreach(var type in new[]{"Municipality","Body corporate","Other"}){<option selected="@(type==f.SupplierType)">@type</option>}</select></label></div>
 <label class="check-label"><input type="checkbox" name="Active" value="true" checked="@f.Active" /><input type="hidden" name="Active" value="false" /> Available for imports</label>
-<h2>Extraction and validation rules</h2>
-<p class="muted">Rules run from top to bottom; the first matching rule wins. Separate plain-text alternatives with | or enable regular expressions. Amount position 1 is first, 2 is second, -1 is last, -2 is second-last. Use the PDF test to verify the correct column.</p>
-<p class="muted">Limits apply to the proposed monthly total of each description and entry type. The historical check uses recorded months in the selected lookback period (at least two). Blank or 0 deviation disables that check. A missing expected charge or unusual value must be reviewed before posting.</p>
+<h2>What should the app look for?</h2>
+<p>Enter the text from the PDF, the name to show on the statement, and whether it belongs to the tenant or owner. If more than one rule matches a line, the first rule wins.</p>
+@if(f.Id==0){<p><a asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="0" asp-route-useDefaults="true">Start with common municipality and body corporate rules instead</a> (replaces unsaved rules).</p>}
+<p class="muted">Safety checks are optional. History starts at 0 months (off); switch it on once you have previous bills. Fixed minimum and maximum amounts can be used immediately.</p>
 <div id="supplier-rules">
 @for(var i=0;i<f.Rules.Count;i++){
     @await Html.PartialAsync("_Rule",f.Rules[i],new ViewDataDictionary(ViewData){{"Index",i}})
 }
 </div>
 <template id="supplier-rule-template">@await Html.PartialAsync("_Rule",new SupplierRuleRequest(),new ViewDataDictionary(ViewData){{"Index",0}})</template>
-<button type="button" id="supplier-add-rule" class="secondary">+ Add rule</button>
+<div class="action-group"><button type="button" id="supplier-add-rule" class="secondary" data-add-type="Service">+ Tenant charge</button><button type="button" class="secondary" data-add-type="Expense">+ Owner tax expense</button></div>
 <div class="supplier-test">
 <h2>Test against a sample PDF</h2><p class="muted">Test unsaved rule changes without posting transactions, saving PDFs, or updating the template.</p>
 <div class="field-grid"><label>Sample PDF<input type="file" name="samplePdf" accept="application/pdf,.pdf" /></label><label>PDF password (optional)<input name="pdfPassword" type="password" autocomplete="off" /></label></div>
@@ -44,7 +45,7 @@
     @foreach(var check in Model.Checks??[]){<p class="@(check.Warning?"notice":"muted")"><strong>@check.Description:</strong> @check.Message</p>}
 }
 </div>
-<label>Reason for template change<input name="Reason" value="@f.Reason" maxlength="500" required /></label><button>Save template</button>
+<label>Reason for template change<input name="Reason" value="@f.Reason" placeholder="e.g. New municipality template" maxlength="500" required /></label><button>Save template</button>
 </form></section>
 }
 <script src="~/js/supplier-templates.js" asp-append-version="true" defer></script>

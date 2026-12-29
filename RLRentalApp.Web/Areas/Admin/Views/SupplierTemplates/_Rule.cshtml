@@ -1,25 +1,48 @@
 @model RLRentalApp.Core.Models.Requests.SupplierRuleRequest
-@{var i=ViewData["Index"];var prefix=$"Rules[{i}]";}
+@{var i=ViewData["Index"];var prefix=$"Rules[{i}]";var checksEnabled=Model.Required||Model.Minimum.HasValue||Model.Maximum.HasValue||Model.HistoryMonths>0;}
 <fieldset class="supplier-rule" data-rule>
-    <legend>Rule <span data-rule-number></span></legend>
+    <legend>Rule <span data-rule-number>@(i is int index?index+1:1)</span></legend>
     <div class="rule-fields">
-        <label>Statement description<input name="@(prefix).Description" value="@Model.Description" maxlength="200" required /></label>
-        <label>Match text or pattern<input name="@(prefix).MatchText" value="@Model.MatchText" maxlength="300" required /></label>
-        <label>Destination<select name="@(prefix).EntryType">
-            @foreach(var type in new[]{("Service","Tenant charge"),("Credit","Tenant credit"),("Expense","Owner / tax expense"),("Income","Owner / tax credit")}){<option value="@type.Item1" selected="@(Model.EntryType==type.Item1)">@type.Item2</option>}
+        <label>Find this text on the PDF<input name="@(prefix).MatchText" value="@Model.MatchText" placeholder="e.g. Water consumption" maxlength="300" required /></label>
+        <label>Show as<input name="@(prefix).Description" value="@Model.Description" placeholder="e.g. Water" maxlength="200" required /></label>
+        <label>Save to<select name="@(prefix).EntryType">
+            @foreach(var type in new[]{("Service","Tenant — charge"),("Expense","Owner — tax expense"),("Income","Owner — rebate / credit"),("Credit","Tenant — credit")}){<option value="@type.Item1" selected="@(Model.EntryType==type.Item1)">@type.Item2</option>}
         </select></label>
-        <label>Amount position<input type="number" name="@(prefix).AmountPosition" min="-20" max="20" value="@Model.AmountPosition" required /></label>
-        <label>Minimum monthly (R)<input type="number" min="0" step="0.01" name="@(prefix).Minimum" value="@(Model.Minimum?.ToString(CultureInfo.InvariantCulture))" placeholder="No limit" /></label>
-        <label>Maximum monthly (R)<input type="number" min="0" step="0.01" name="@(prefix).Maximum" value="@(Model.Maximum?.ToString(CultureInfo.InvariantCulture))" placeholder="No limit" /></label>
-        <label>Allowed deviation (%)<input type="number" min="0" max="1000" step="0.01" name="@(prefix).DeviationPercent" value="@(Model.DeviationPercent?.ToString(CultureInfo.InvariantCulture))" placeholder="Off" /></label>
-        <label>History (months)<input type="number" min="1" max="12" name="@(prefix).HistoryMonths" value="@Model.HistoryMonths" required /></label>
+        <label>Which amount on the line?<select name="@(prefix).AmountPosition">
+            <option value="-1" selected="@(Model.AmountPosition==-1)">Last amount (usually correct)</option>
+            <option value="1" selected="@(Model.AmountPosition==1)">First amount</option>
+            <option value="2" selected="@(Model.AmountPosition==2)">Second amount</option>
+            <option value="-2" selected="@(Model.AmountPosition==-2)">Second-last amount</option>
+            @for(var position=3;position<=20;position++){
+                <option value="@position" selected="@(Model.AmountPosition==position)">Amount @position from the start</option>
+                <option value="@(-position)" selected="@(Model.AmountPosition==-position)">Amount @position from the end</option>
+            }
+        </select></label>
     </div>
+    <details class="rule-options" open="@checksEnabled">
+        <summary>Optional safety checks @(checksEnabled?"(configured)":"(off)")</summary>
+        <p class="muted">Start without history. You can add a fixed range now and turn on comparisons after recording a few months.</p>
+        <div class="rule-fields">
+            <label>Minimum for the month (R)<input type="number" min="0" step="0.01" name="@(prefix).Minimum" value="@(Model.Minimum?.ToString(CultureInfo.InvariantCulture))" placeholder="No minimum" /></label>
+            <label>Maximum for the month (R)<input type="number" min="0" step="0.01" name="@(prefix).Maximum" value="@(Model.Maximum?.ToString(CultureInfo.InvariantCulture))" placeholder="No maximum" /></label>
+            <label>Compare with previous months<select name="@(prefix).HistoryMonths" data-history>
+                <option value="0" selected="@(Model.HistoryMonths==0)">Off — 0 months</option>
+                @for(var months=1;months<=12;months++){
+                    <option value="@months" selected="@(Model.HistoryMonths==months)">Last @months @(months==1?"month":"months")</option>
+                }
+            </select></label>
+            <label data-deviation>Allowed difference from average (%)<input type="number" min="0" max="1000" step="0.01" name="@(prefix).DeviationPercent" value="@(Model.DeviationPercent?.ToString(CultureInfo.InvariantCulture))" placeholder="50" /></label>
+        </div>
+        <label class="check-label"><input type="checkbox" name="@(prefix).Required" value="true" checked="@Model.Required" /><input type="hidden" name="@(prefix).Required" value="false" /> Warn me if this charge is missing</label>
+    </details>
+    <details class="rule-options" open="@Model.RegexMatch">
+        <summary>Advanced text matching</summary>
+        <p class="muted">Normally type the words as they appear in the PDF. Separate alternative words with |. For complex formats, use a regular expression.</p>
+        <label class="check-label"><input type="checkbox" name="@(prefix).RegexMatch" value="true" checked="@Model.RegexMatch" /><input type="hidden" name="@(prefix).RegexMatch" value="false" /> Use regular expression</label>
+    </details>
     <div class="rule-controls">
-        <label class="check-label"><input type="checkbox" name="@(prefix).RegexMatch" value="true" checked="@Model.RegexMatch" /><input type="hidden" name="@(prefix).RegexMatch" value="false" /> Regular expression</label>
-        <label class="check-label"><input type="checkbox" name="@(prefix).AutoCredit" value="true" checked="@Model.AutoCredit" /><input type="hidden" name="@(prefix).AutoCredit" value="false" /> Negative / Cr means credit</label>
-        <label class="check-label"><input type="checkbox" name="@(prefix).Required" value="true" checked="@Model.Required" /><input type="hidden" name="@(prefix).Required" value="false" /> Expected every invoice</label>
-        <button type="button" class="secondary small-button" data-rule-up aria-label="Move rule up">↑</button>
-        <button type="button" class="secondary small-button" data-rule-down aria-label="Move rule down">↓</button>
+        <button type="button" class="secondary small-button" data-rule-up>↑ Move up</button>
+        <button type="button" class="secondary small-button" data-rule-down>↓ Move down</button>
         <button type="button" class="secondary small-button" data-rule-remove>Remove</button>
     </div>
 </fieldset>

@@ -117,7 +117,7 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
     private async Task<IReadOnlyList<SupplierCheckDto>> CheckAsync(ImportDocumentDto doc,IReadOnlyList<ImportCaptureDto> rows,CancellationToken ct)
     {
         if(doc.Template is null)return [];
-        var history=await templates.HistoryAsync(doc.PropertyId,doc.Month.AddMonths(-12),doc.Month.AddMonths(1),ct);
+        var history=await templates.HistoryAsync(doc.PropertyId,doc.Month.AddMonths(-SupplierValidationService.HistoryMonths(doc.Template)),doc.Month.AddMonths(1),ct);
         var checks=validation.Check(doc.Template,doc.Month,doc.Candidates,rows,history,doc.Notices).ToList();
         if(rows.Any(r=>doc.Candidates.Any(c=>c.Key==r.Key&&!c.AlreadyImported&&c.Hint.Contains("Possible duplicate:"))))
             checks.Add(new("Potential duplicate","A selected line has the same date and amount as an existing transaction. Verify it is not already recorded.",true));

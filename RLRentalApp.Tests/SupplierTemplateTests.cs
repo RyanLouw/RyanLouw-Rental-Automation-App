@@ -63,4 +63,37 @@ public sealed class SupplierTemplateTests
         r.Rules[0].Maximum=1000;
         Assert.NotNull(new SupplierRuleService().Validate(r).Template);
     }
+    [Fact]
+    public void NewRulesStartWithNoHistoryAndNoAutomaticCreditConversion()
+    {
+        var request=new SupplierTemplateRequest{PropertyId=1,Name="Municipality",Rules=[new(){Description="Water",MatchText="Water",Maximum=2000}]};
+        var template=Assert.IsType<SupplierTemplateDto>(new SupplierRuleService().Validate(request).Template);
+        var rule=Assert.Single(template.Rules);
+        Assert.Equal(0,rule.HistoryMonths);
+        Assert.False(rule.AutoCredit);
+        Assert.Equal(0,SupplierValidationService.HistoryMonths(template));
+        var extractor=new DocumentExtractionService();
+        var extracted=extractor.ExtractSupplier("Water 1000.00\nWater -250.00\nWater 100.00 Cr",template,Month);
+        Assert.Equal("Service",extracted.Candidates[0].EntryType);
+        Assert.All(extracted.Candidates.Skip(1),c=>Assert.Equal("Unclassified",c.EntryType));
+        Assert.Equal(2,extracted.Notices.Count);
+        var selected=new ImportCaptureDto("line-0",Month,"Water",3000,"Service");
+        var history=new[]{new SupplierHistoryDto(new(2026,11,1),"Water","Service",1000),new SupplierHistoryDto(new(2026,12,1),"Water","Service",1000)};
+        var checks=new SupplierValidationService().Check(template,Month,extracted.Candidates,[selected],history);
+        Assert.Contains(checks,c=>c.Warning&&c.Message.Contains("exceeds the maximum"));
+        Assert.DoesNotContain(checks,c=>c.Message.Contains("average")||c.Message.Contains("insufficient"));
+        request.Rules[0].HistoryMonths=1;
+        template=Assert.IsType<SupplierTemplateDto>(new SupplierRuleService().Validate(request).Template);
+        Assert.Equal(1,SupplierValidationService.HistoryMonths(template));
+        Assert.Contains(new SupplierValidationService().Check(template,Month,extracted.Candidates,[selected],history),c=>c.Warning&&c.Message.Contains("average"));
+    }
+    [Fact]
+    public void ExplicitOwnerRebateCanBeRecordedWithoutAutoCredit()
+    {
+        var request=new SupplierTemplateRequest{PropertyId=1,Name="Municipality",Rules=[new(){Description="Rates rebate",MatchText="Rates rebate",EntryType="Income"}]};
+        var template=Assert.IsType<SupplierTemplateDto>(new SupplierRuleService().Validate(request).Template);
+        var row=Assert.Single(new DocumentExtractionService().ExtractSupplier("Rates rebate 100.00 Cr",template,Month).Candidates);
+        Assert.Equal("Income",row.EntryType);
+        Assert.Equal(100m,row.Amount);
+    }
 }

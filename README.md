@@ -137,13 +137,14 @@ review remain separate work.
 
 Open **Administration → Supplier PDF rules**, select a property, and create
 separate templates for the municipality, body corporate or another supplier.
+New templates begin with one blank tenant-charge rule. Add owner expenses separately, or use the common-rules starter if desired.
 Each template is a versioned list of ordered rules. Rules support literal
 alternatives separated by `|` or safe non-backtracking regular expressions,
 a canonical ledger description, tenant/owner charge or credit, first/last
-or nth monetary value, optional credit markers, and an expected-charge check.
+or nth monetary value, and an expected-charge check. New or edited rules use an explicit destination instead of automatically converting credit markers. A negative/credit-marked charge is left unselected for review. Previously saved rules keep their existing behavior until edited.
 Per-rule validation supports an optional minimum/maximum monthly total and
 a percentage deviation from the average of comparable recorded months over
-a configurable 1–12-month lookback (at least two recorded months). Missing
+a configurable 0–12-month lookback. New rules start at 0 (off); fixed limits work immediately. A one-month lookback compares the previous month, longer lookbacks require at least two recorded months. Missing
 months are not assumed to be zero. The current month's recorded amounts and
 selected new rows are added for the proposed total. History uses the same
 property, canonical description and entry type across its contracts.

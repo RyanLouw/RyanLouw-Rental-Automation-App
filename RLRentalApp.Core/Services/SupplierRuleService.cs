@@ -32,9 +32,9 @@ public sealed class SupplierRuleService
                 r.AmountPosition==0||r.AmountPosition is < -20 or >20||
                 r.Minimum is { } min&&!MoneyValid(min)||r.Maximum is { } max&&!MoneyValid(max)||
                 r.Minimum.HasValue&&r.Maximum.HasValue&&r.Minimum.Value>r.Maximum.Value||
-                r.DeviationPercent is <0 or >1000||r.HistoryMonths is <1 or >12)
+                r.DeviationPercent is <0 or >1000||r.HistoryMonths is <0 or >12)
                 return (null,$"Rule {i+1}: enter a description, match text, valid destination, amount position, limits and history period.");
-            var rule=new SupplierRuleDto(label,match,r.RegexMatch,r.EntryType,r.AmountPosition,r.AutoCredit,r.Required,r.Minimum,r.Maximum,r.DeviationPercent,r.HistoryMonths);
+            var rule=new SupplierRuleDto(label,match,r.RegexMatch,r.EntryType,r.AmountPosition,false,r.Required,r.Minimum,r.Maximum,r.DeviationPercent,r.HistoryMonths);
             try{_ = BuildMatcher(rule);}catch(ArgumentException){return (null,$"Rule {i+1}: invalid pattern. Use plain text or a supported regular expression.");}
             catch(NotSupportedException){return (null,$"Rule {i+1}: use a simpler regular expression without lookarounds or backreferences.");}
             if(rules.Any(existing=>existing.Description.Equals(rule.Description,StringComparison.OrdinalIgnoreCase)&&IsOwner(existing.EntryType)==IsOwner(rule.EntryType)))
@@ -47,6 +47,6 @@ public sealed class SupplierRuleService
     public static SupplierTemplateRequest ToRequest(SupplierTemplateDto template)=>new(){
         Id=template.Id,PropertyId=template.PropertyId,Name=template.Name,SupplierType=template.SupplierType,Active=template.Active,Version=template.Version,
         Rules=template.Rules.Select(r=>new SupplierRuleRequest{Description=r.Description,MatchText=r.MatchText,RegexMatch=r.RegexMatch,EntryType=r.EntryType,
-            AmountPosition=r.AmountPosition,AutoCredit=r.AutoCredit,Required=r.Required,Minimum=r.Minimum,Maximum=r.Maximum,DeviationPercent=r.DeviationPercent,HistoryMonths=r.HistoryMonths}).ToList()
+            AmountPosition=r.AmountPosition,Required=r.Required,Minimum=r.Minimum,Maximum=r.Maximum,DeviationPercent=r.DeviationPercent,HistoryMonths=r.HistoryMonths}).ToList()
     };
 }

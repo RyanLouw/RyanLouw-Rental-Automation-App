@@ -274,14 +274,18 @@ print("Local archive, PDF deduplication, explicit statement/tax archives and cre
 # charge must be acknowledged; owner and tenant rows post together.
 rules_page=get("/Admin/SupplierTemplates?propertyId=1").decode()
 assert "Supplier PDF rules" in rules_page
+assert "Off — 0 months" in rules_page and "+ Tenant charge" in rules_page and "+ Owner tax expense" in rules_page
+assert "Negative / Cr means credit" not in rules_page and 'name="Rules[0].AutoCredit"' not in rules_page
+assert 'name="Rules[0].MatchText"' in rules_page and 'name="Rules[1].MatchText"' not in rules_page
 template_fields={"Id":"0","PropertyId":"1","Version":"0","Name":"Smoke municipality","SupplierType":"Municipality","Active":"true","Reason":"Smoke template create",
   "Rules[0].Description":"Water usage","Rules[0].MatchText":"Water consumption","Rules[0].EntryType":"Service","Rules[0].AmountPosition":"1",
-  "Rules[0].AutoCredit":"true","Rules[0].Required":"true","Rules[0].Minimum":"100.00","Rules[0].Maximum":"2000.00","Rules[0].DeviationPercent":"50","Rules[0].HistoryMonths":"6",
+  "Rules[0].Required":"true","Rules[0].Minimum":"100.00","Rules[0].Maximum":"2000.00","Rules[0].DeviationPercent":"50","Rules[0].HistoryMonths":"0",
   "Rules[1].Description":"Municipal rates","Rules[1].MatchText":"Municipal rates","Rules[1].EntryType":"Expense","Rules[1].AmountPosition":"-1",
-  "Rules[1].AutoCredit":"true","Rules[1].HistoryMonths":"6"}
+  "Rules[1].HistoryMonths":"0"}
 sample={**template_fields,"SampleText":"Water consumption 4000.00 4600.00\nMunicipal rates 750.00","testMonth":month}
 tested=post("/Admin/SupplierTemplates/Test",rules_page,sample)
 assert "Test results" in tested and "exceeds the maximum" in tested and "No custom templates yet" in tested, tested[:2000]
+assert "insufficient comparable history" not in tested
 saved_template=post("/Admin/SupplierTemplates/Save",rules_page,template_fields)
 assert "Supplier template saved" in saved_template and "Smoke municipality" in saved_template, saved_template[:2000]
 template_id=re.search(r'name="Id" value="(\d+)"',saved_template).group(1)
