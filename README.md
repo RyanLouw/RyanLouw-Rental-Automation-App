@@ -164,3 +164,30 @@ charges. Template changes apply to future uploads; in-progress reviews retain
 a snapshot of their rules. Scanned/image-only PDFs still require OCR or manual
 capture, and line-based extraction is not a guarantee that every charge was
 found. Confirm against the actual supplier document.
+
+#### Multi-month body corporate statements
+
+For the dated `Date / Source / Description / Debit / Credit / Cumulative`
+invoice layout, the app detects invoice rows, chooses the newest invoice
+month by default, and excludes other months, carried-forward balances,
+payments, footers, meter continuation lines and running totals. Select an
+explicit **Invoice month on PDF** to process an older month's invoices.
+The **Rental posting month** is independent (for example a January invoice
+may be captured with December services). The review shows both months.
+
+Only configured charges appear in the matched results. Plain-text rules
+match the normalized invoice charge name exactly (e.g. Levies does not match
+CSOS Levies; Water does not match Communal water). Billing month suffixes
+and meter-period annotations are removed from the charge name. The actual
+Debit or Credit column is read automatically, overriding the generic amount
+position for this recognized layout. Other genuine invoice charges are
+listed separately in the template test; use **Tenant** or **Owner** to add
+a draft rule without importing data. Add-rule buttons also work without
+JavaScript. The layout is recognized conservatively; ambiguous rows need
+manual review.
+
+Newly recognized invoice lines use a stable invoice-date / invoice-number /
+line-number key scoped to the property, preventing repeated posting even
+when the invoice appears on another statement PDF. Previously posted
+line-key rows from the exact same original PDF are also recognized; older
+imports from different files cannot be guaranteed to match the new key.

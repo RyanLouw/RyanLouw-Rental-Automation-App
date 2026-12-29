@@ -53,8 +53,10 @@ public sealed class DocumentExtractionService
         Taxes.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,t.Label.Contains("REBATE",StringComparison.OrdinalIgnoreCase)?"Income":"Expense",-1,false,false,null,null,50,0))
             .Concat(Services.Select(t=>new SupplierRuleDto(t.Label,t.Pattern,true,"Service",-1,false,false,null,null,50,0))).ToList());
 
-    public SupplierExtractionDto ExtractSupplier(string text,SupplierTemplateDto template,DateOnly month)
+    public SupplierExtractionDto ExtractSupplier(string text,SupplierTemplateDto template,DateOnly month,DateOnly? invoiceMonth=null)
     {
+        if(SupplierStatementReader.Recognizes(text))
+            return new SupplierStatementReader().Extract(text,template,month,invoiceMonth);
         var items=new List<ImportCandidateDto>();var notices=new List<string>();var lines=text.Split('\n');
         var matchers=template.Rules.Select(SupplierRuleService.BuildMatcher).ToArray();
         for(var i=0;i<lines.Length;i++)
@@ -65,13 +67,8 @@ public sealed class DocumentExtractionService
             var matches=Enumerable.Range(0,matchers.Length).Where(j=>matchers[j].IsMatch(line)).ToList();
             if(amounts.Count==0&&matches.Count==0)continue;
             if(items.Count>=250){notices.Add("More than 250 lines need review. Check the remaining original PDF manually.");break;}
-            if(matches.Count==0)
-            {
-                if(!TryMoney(amounts[^1].Groups["value"].Value,out var unknown)||unknown==0)continue;
-                var label=Trim(line[..amounts[0].Index].Trim(),200);
-                items.Add(new($"line-{i}",month.AddMonths(1).AddDays(-1),label.Length==0?"Unclassified amount":label,Math.Abs(unknown),"Unclassified",line,"No rule matched. Leave unselected or choose the correct destination."));
-                continue;
-            }
+            // Only configured charges belong in the suggestions. Do not manufacture a charge from an unmatched amount.
+            if(matches.Count==0)continue;
             var index=matches[0];var rule=template.Rules[index];var position=rule.AmountPosition>0?rule.AmountPosition-1:amounts.Count+rule.AmountPosition;
             if(position<0||position>=amounts.Count||!TryMoney(amounts[position].Groups["value"].Value,out var amount)||amount==0)
             {

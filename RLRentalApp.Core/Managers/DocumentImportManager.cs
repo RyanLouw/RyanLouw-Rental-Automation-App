@@ -14,7 +14,7 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
 {
     public const int MaxPdfBytes=10*1024*1024;
     public async Task<(long? Id,string Message)> PreviewAsync(string kind,int propertyId,int? leaseId,DateOnly month,
-        string name,byte[] bytes,string? password,AuditActorDto actor,CancellationToken ct,int templateId=0)
+        string name,byte[] bytes,string? password,AuditActorDto actor,CancellationToken ct,int templateId=0,DateOnly? invoiceMonth=null)
     {
         if(kind is not ("Payment" or "Service" or "Tax" or "Supplier")||propertyId<=0||bytes.Length<5||bytes.Length>MaxPdfBytes||
             !bytes.AsSpan(0,5).SequenceEqual("%PDF-"u8)) return (null,"Choose a valid PDF, up to 10 MB.");
@@ -44,10 +44,15 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
             template=templateId==0?DocumentExtractionService.DefaultTemplate(propertyId):
                 (await templates.ListAsync(propertyId,ct)).FirstOrDefault(t=>t.Id==templateId&&t.Active);
             if(template is null)return (null,"Select an active supplier template belonging to this property.");
-            try{var result=extractor.ExtractSupplier(raw,template,month);rows=result.Candidates;notices=result.Notices;}
+            try{var result=extractor.ExtractSupplier(raw,template,month,invoiceMonth);rows=result.Candidates;notices=result.Notices;}
             catch(System.Text.RegularExpressions.RegexMatchTimeoutException){return (null,"A supplier rule timed out. Simplify the pattern in Administration.");}
         }
-        else rows=extractor.Extract(raw,kind,month,lease?.PaymentReference);
+        else
+        {
+            if((kind is "Service" or "Tax")&&SupplierStatementReader.Recognizes(raw))
+                return (null,"Use the combined services and tax PDF import for dated invoice statements.");
+            rows=extractor.Extract(raw,kind,month,lease?.PaymentReference);
+        }
         var safe=Path.GetFileName(name); if(safe.Length>300) safe=safe[..300];
         var document=new ImportDocumentDto(0,safe,kind,propertyId,kind=="Tax"?null:lease?.Id,month,raw,rows,actor.Id,
             Convert.ToHexString(SHA256.HashData(bytes)),template,notices);
@@ -75,7 +80,7 @@ public sealed class DocumentImportManager(IDocumentImportDataAccess data, IPrope
 
     private async Task<ImportDocumentDto> AnnotateAsync(ImportDocumentDto doc,CancellationToken ct)
     {
-        var imported=await data.ImportedKeysAsync(doc.Hash,doc.Kind,doc.PropertyId,ct);
+        var imported=await data.ImportedKeysAsync(doc,ct);
         var ledgerRows=doc.LeaseId.HasValue&&doc.Kind!="Tax"?await ledger.GetLeaseLedgerAsync(doc.LeaseId.Value,ct):null;
         IReadOnlyList<TaxEntryDto> taxRows=doc.Kind is "Tax" or "Supplier"?await tax.GetAsync(doc.PropertyId,doc.Month,doc.Month.AddMonths(1),ct):[];
         return doc with {Candidates=doc.Candidates.Select(c=>{

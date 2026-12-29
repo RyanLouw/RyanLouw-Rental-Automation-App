@@ -13,6 +13,7 @@ var checks=Model.Checks??[];var warningCount=checks.Count(c=>c.Warning);
 <p class="notice">Nothing is posted until you confirm. Check the original PDF, destinations, dates and amounts before saving.</p>
 @if(User.IsInRole("Admin")){<p><a asp-action="Download" asp-route-id="@d.Id">Download original PDF</a></p>}
 @if(supplier){
+    @if(d.Candidates.Any(c=>c.InvoiceDate.HasValue)){<p class="notice"><strong>Invoice month: </strong>@d.Candidates.First(c=>c.InvoiceDate.HasValue).InvoiceDate?.ToString("yyyy-MM") · <strong>Posting month: </strong>@month. Debit/Credit columns only; cumulative totals and older invoices excluded.</p>}
     <p><strong>Template:</strong> @d.Template?.Name · <strong>Tenant contract:</strong> @(Model.TenantName??"None selected — owner entries only")</p>
     <a asp-area="Admin" asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@d.PropertyId" asp-route-id="@d.Template?.Id" target="_blank" rel="noopener">Edit supplier rules for future uploads</a>
     <div class="summary" id="supplier-summary">

@@ -15,12 +15,12 @@ public sealed class SupplierTemplateTests
         var template=Template(Rule("Basic water","Basic water","Expense"),Rule("Water","Water usage|Water consumption","Service",1),
             Rule("Levy","Levy","Expense"),Rule("Rates rebate","Rates rebate","Income"));
         var result=new DocumentExtractionService().ExtractSupplier("Water usage 1000.00 150.00 1150.00\nBasic water 200.00\nLevy 450.00\nRates rebate 100.00 Cr\nNew surcharge 55.00\nTotal 1805.00",template,Month);
-        Assert.Equal(5,result.Candidates.Count);
+        Assert.Equal(4,result.Candidates.Count);
         Assert.Equal(1000m,result.Candidates[0].Amount);
         Assert.Equal("Service",result.Candidates[0].EntryType);
         Assert.Equal("Expense",result.Candidates[1].EntryType);
         Assert.Equal("Income",result.Candidates[3].EntryType);
-        Assert.Equal("Unclassified",result.Candidates[4].EntryType);
+        Assert.DoesNotContain(result.Candidates,c=>c.Raw.Contains("New surcharge"));
         Assert.Equal("line-0",result.Candidates[0].Key);
     }
     [Fact]

@@ -6,7 +6,7 @@ public interface IDocumentImportDataAccess
     Task<long> StageAsync(ImportDocumentDto document, byte[] content, CancellationToken ct);
     Task<ImportDocumentDto?> GetAsync(long id, string actorId, CancellationToken ct);
     Task<ImportFileDto?> GetFileAsync(long id, CancellationToken ct);
-    Task<IReadOnlyList<string>> ImportedKeysAsync(string hash,string kind,int propertyId,CancellationToken ct);
+    Task<IReadOnlyList<string>> ImportedKeysAsync(ImportDocumentDto document,CancellationToken ct);
     Task<ImportSaveResultDto> SaveAsync(ImportBatchDto batch, CancellationToken ct);
 }
 public interface ITaxDataAccess

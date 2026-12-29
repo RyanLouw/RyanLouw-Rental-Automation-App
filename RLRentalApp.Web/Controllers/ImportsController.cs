@@ -11,14 +11,21 @@ public sealed class ImportsController(DocumentImportManager manager) : Controlle
     private AuditActorDto Actor=>new(User.FindFirstValue(ClaimTypes.NameIdentifier)??"",User.Identity?.Name??"");
 
     [HttpPost,RequestSizeLimit(11*1024*1024)]
-    public async Task<IActionResult> Preview(IFormFile? pdfFile,string? pdfPassword,string kind,int propertyId,int? leaseId,string? month,CancellationToken ct,int templateId=0)
+    public async Task<IActionResult> Preview(IFormFile? pdfFile,string? pdfPassword,string kind,int propertyId,int? leaseId,string? month,CancellationToken ct,int templateId=0,string? sourceInvoiceMonth=null)
     {
         if((kind is "Tax" or "Supplier")&&!User.IsInRole("Admin")) return Forbid();
         if(!ProcessingMonth.TryParse(month,out var period)||pdfFile is null||pdfFile.Length<=0||pdfFile.Length>DocumentImportManager.MaxPdfBytes)
         { TempData["Error"]="Select a processing month and a PDF up to 10 MB."; return Back(kind,propertyId,leaseId,month); }
+        DateOnly? invoiceMonth=null;
+        if(kind=="Supplier"&&!string.IsNullOrWhiteSpace(sourceInvoiceMonth))
+        {
+            if(!ProcessingMonth.TryParse(sourceInvoiceMonth,out var sourcePeriod))
+            {TempData["Error"]="Select a valid invoice month.";return Back(kind,propertyId,leaseId,month);}
+            invoiceMonth=sourcePeriod;
+        }
         await using var stream=new MemoryStream();
         await pdfFile.CopyToAsync(stream,ct);
-        var (id,message)=await manager.PreviewAsync(kind,propertyId,leaseId,period,pdfFile.FileName,stream.ToArray(),pdfPassword,Actor,ct,templateId);
+        var (id,message)=await manager.PreviewAsync(kind,propertyId,leaseId,period,pdfFile.FileName,stream.ToArray(),pdfPassword,Actor,ct,templateId,invoiceMonth);
         if(id is null){TempData["Error"]=message;return Back(kind,propertyId,leaseId,month);}
         return RedirectToAction(nameof(Review),new {id});
     }

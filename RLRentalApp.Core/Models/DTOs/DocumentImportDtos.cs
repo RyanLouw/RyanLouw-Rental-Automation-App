@@ -1,6 +1,6 @@
 namespace RLRentalApp.Core.Models.DTOs;
 
-public sealed record ImportCandidateDto(string Key, DateOnly Date, string Description, decimal Amount, string EntryType, string Raw, string Hint, int? RuleIndex = null, bool AlreadyImported = false);
+public sealed record ImportCandidateDto(string Key, DateOnly Date, string Description, decimal Amount, string EntryType, string Raw, string Hint, int? RuleIndex = null, bool AlreadyImported = false,string? LegacyKey=null,DateOnly? InvoiceDate=null);
 public sealed record ImportDocumentDto(long Id, string FileName, string Kind, int PropertyId, int? LeaseId, DateOnly Month,
     string RawText, IReadOnlyList<ImportCandidateDto> Candidates, string ActorId, string Hash, SupplierTemplateDto? Template = null, IReadOnlyList<string>? Notices = null);
 public sealed record ImportSaveResultDto(bool Success, string Message, int Saved = 0);

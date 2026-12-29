@@ -22,6 +22,15 @@ public sealed class SupplierTemplateManager(ISupplierTemplateDataAccess data,IPr
             new SupplierTemplateRequest{PropertyId=property?.Id??0,Rules=[new SupplierRuleRequest()]};
         return new(all,templates,form,test,checks);
     }
+    public void AddDraftRule(SupplierTemplateRequest request,string? addRule)
+    {
+        if(request.Rules.Count>=60)return;
+        var parts=(addRule??"Service").Split('|',2);
+        var type=parts[0] is "Expense" or "Income" or "Credit"?parts[0]:"Service";
+        var label=parts.Length==2?parts[1].Trim():"";
+        if(label.Length>200)label=label[..200];
+        request.Rules.Add(new SupplierRuleRequest{EntryType=type,MatchText=label,Description=label});
+    }
     public async Task<AdminResultDto> SaveAsync(SupplierTemplateRequest request,AuditActorDto actor,CancellationToken ct)
     {
         var (template,error)=rules.Validate(request);
@@ -30,7 +39,7 @@ public sealed class SupplierTemplateManager(ISupplierTemplateDataAccess data,IPr
         return await data.SaveAsync(template,Context(clock,actor,request.Reason!),ct);
     }
     public async Task<(SupplierExtractionDto? Test,IReadOnlyList<SupplierCheckDto>? Checks,string? Error)> TestAsync(SupplierTemplateRequest request,
-        byte[]? pdf,string? password,DateOnly month,CancellationToken ct)
+        byte[]? pdf,string? password,DateOnly month,CancellationToken ct,DateOnly? invoiceMonth=null)
     {
         var (template,error)=rules.Validate(request);
         if(template is null)return (null,null,error);
@@ -44,7 +53,7 @@ public sealed class SupplierTemplateManager(ISupplierTemplateDataAccess data,IPr
         try
         {
             request.SampleText=text;
-            var result=extractor.ExtractSupplier(text,template,month);
+            var result=extractor.ExtractSupplier(text,template,month,invoiceMonth);
             var history=await data.HistoryAsync(template.PropertyId,month.AddMonths(-SupplierValidationService.HistoryMonths(template)),month.AddMonths(1),ct);
             var selected=result.Candidates.Where(c=>c.EntryType!="Unclassified").Select(c=>new ImportCaptureDto(c.Key,c.Date,c.Description,c.Amount,c.EntryType)).ToList();
             return (result,validation.Check(template,month,result.Candidates,selected,history,result.Notices),null);

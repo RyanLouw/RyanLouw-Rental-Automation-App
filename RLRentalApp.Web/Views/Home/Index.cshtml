@@ -69,6 +69,7 @@
         <input type="hidden" name="kind" value="Supplier" /><input type="hidden" name="propertyId" value="@lease.PropertyId" /><input type="hidden" name="leaseId" value="@lease.Id" /><input type="hidden" name="month" value="@month" />
         <label>Supplier template<select name="templateId"><option value="0">Generic supplier (review carefully)</option>@foreach(var template in Model.SupplierTemplates??[]){<option value="@template.Id">@template.SupplierType — @template.Name</option>}</select></label>
         <a asp-area="Admin" asp-controller="SupplierTemplates" asp-action="Index" asp-route-propertyId="@lease.PropertyId">Configure supplier rules</a>
+        <label>Invoice month on PDF (optional)<input type="month" name="sourceInvoiceMonth" /><small>Blank uses the newest invoice month in a dated statement. Charges are posted in the selected rental month.</small></label>
         <label>Municipality / body corporate PDF<input type="file" name="pdfFile" accept="application/pdf,.pdf" required /></label>
         <label>Password (if protected)<input type="password" name="pdfPassword" autocomplete="off" /></label>
         <p class="muted">Review tenant services and owner expenses together. Each confirmed row is saved to the correct ledger.</p>

@@ -317,3 +317,39 @@ assert "Smoke combined supplier" in get("/Admin/Audit").decode()
 duplicate=upload("Supplier",invoice,home)
 assert "Already imported" in duplicate
 print("Custom property template, test extraction, warning acknowledgement, recheck, unified posting, legacy deduplication and single original archive passed.")
+
+# Dated statement: show only the newest invoice month, match exact charge names,
+# read the debit rather than cumulative, and allow adding a rule without JS.
+corp_page=get("/Admin/SupplierTemplates?propertyId=1&id=0").decode()
+corp_fields={"Id":"0","PropertyId":"1","Version":"0","Name":"Smoke body corporate","SupplierType":"Body corporate","Active":"true","Reason":"Smoke body corporate rules",
+    "Rules[0].Description":"Levies","Rules[0].MatchText":"Levies","Rules[0].EntryType":"Expense","Rules[0].AmountPosition":"-1","Rules[0].HistoryMonths":"0"}
+draft=post("/Admin/SupplierTemplates/AddRule",corp_page,{**corp_fields,"addRule":"Service"})
+assert 'name="Rules[1].MatchText"' in draft and 'name="Rules[0].MatchText" value="Levies"' in draft
+assert "Smoke body corporate" in draft and "Supplier template saved" not in draft
+corp_lines=["Date Source Description Debit Credit Cumulative",
+    "2026-11-01 Balance b/f 1000.00 0 1 000.00",
+    "2026-12-01 Invoice DEMO201 (Line 1) Levies December 2026 1900.00 0 2 900.00",
+    "2027-01-01 Invoice DEMO202 (Line 1) Levies January 2027 2163.19 0 5 063.19",
+    "2027-01-01 Invoice DEMO202 (Line 2) CSOS Levies 33.26 0 5 096.45",
+    "2027-01-01 Invoice DEMO202 (Line 3) Water 1081.11 0 6 177.56",
+    "2027-01-02 Bank Payment thank you 0 500.00 5 677.56","Total Due R 5677.56"]
+corp_sample={**corp_fields,"SampleText":"\n".join(corp_lines),"testMonth":month}
+corp_test=post("/Admin/SupplierTemplates/Test",corp_page,corp_sample)
+assert "Test results — 1 line(s)" in corp_test and "Invoice month: 2027-01" in corp_test and "2 other invoice charge(s)" in corp_test, corp_test[:3000]
+added=post("/Admin/SupplierTemplates/AddRule",corp_test,{**corp_sample,"addRule":"Service|Water"})
+assert 'name="Rules[1].MatchText" value="Water"' in added
+corp_saved=post("/Admin/SupplierTemplates/Save",corp_page,corp_fields)
+assert "Supplier template saved" in corp_saved
+corp_template_id=re.search(r'name="Id" value="(\d+)"',corp_saved).group(1)
+corp_review=upload("Supplier",text_pdf(corp_lines),home,corp_template_id)
+assert "Invoice month:" in corp_review and "2027-01" in corp_review
+corp_selection=review_fields(corp_review,["Expense"],"Smoke invoice debit only")
+assert corp_selection["Rows[0].Amount"]=="2163.19",corp_selection
+corp_saved=post("/Imports/Confirm",corp_review,corp_selection)
+assert "Saved 0 tenant charge(s) and 1 tax expense/credit(s)" in corp_saved
+corp_duplicate=upload("Supplier",text_pdf(["Reissued statement"]+corp_lines),home,corp_template_id)
+assert "Already imported" in corp_duplicate
+duplicate_fields=review_fields(corp_duplicate,["Expense"],"Repeated invoice")
+blocked_duplicate=post("/Imports/Confirm",corp_duplicate,duplicate_fields)
+assert "already been imported" in blocked_duplicate
+print("Dated invoice month, exact names, Debit/Credit column, Add Rule fallback, suggestions and cross-PDF duplicate protection passed.")

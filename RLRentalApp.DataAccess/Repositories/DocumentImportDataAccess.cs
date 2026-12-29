@@ -25,9 +25,21 @@ public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteServic
     }
     public async Task<ImportFileDto?> GetFileAsync(long id,CancellationToken ct)=>
         await db.SourceFiles.AsNoTracking().Where(x=>x.Id==id&&x.Content!=null).Select(x=>new ImportFileDto(x.FileName,x.Content!)).SingleOrDefaultAsync(ct);
-    public async Task<IReadOnlyList<string>> ImportedKeysAsync(string hash,string kind,int propertyId,CancellationToken ct)=>
-        await db.ImportPostings.AsNoTracking().Where(x=>x.Hash==hash&&(kind=="Payment"?x.Kind=="Payment"&&x.ScopeId==0:
-            (x.Kind=="Service"||x.Kind=="Tax"||x.Kind=="Supplier")&&x.ScopeId==propertyId)).Select(x=>x.RowKey).Distinct().ToListAsync(ct);
+    public async Task<IReadOnlyList<string>> ImportedKeysAsync(ImportDocumentDto document,CancellationToken ct)
+    {
+        var hash=document.Hash;var propertyId=document.PropertyId;var kind=document.Kind;
+        var stable=document.Candidates.Where(c=>c.Key.StartsWith(RLRentalApp.Core.Services.SupplierStatementReader.InvoiceKeyPrefix,StringComparison.Ordinal))
+            .Select(c=>c.Key).Distinct().ToArray();
+        var existing=await db.ImportPostings.AsNoTracking().Where(x=>kind=="Payment"?x.Kind=="Payment"&&x.ScopeId==0&&x.Hash==hash:
+            (x.Kind=="Service"||x.Kind=="Tax"||x.Kind=="Supplier")&&x.ScopeId==propertyId&&(x.Hash==hash||stable.Contains(x.RowKey)))
+            .Select(x=>new {x.Hash,x.RowKey}).Distinct().ToListAsync(ct);
+        var keys=existing.Select(x=>x.RowKey).ToHashSet();
+        // Previously imported PDFs used line numbers, not invoice IDs. Map exact-file legacy rows to new keys.
+        var sameFile=existing.Where(x=>x.Hash==hash).Select(x=>x.RowKey).ToHashSet();
+        foreach(var c in document.Candidates)
+            if(c.LegacyKey is not null&&sameFile.Contains(c.LegacyKey))keys.Add(c.Key);
+        return keys.ToList();
+    }
 
     public async Task<ImportSaveResultDto> SaveAsync(ImportBatchDto batch,CancellationToken ct)
     {
@@ -37,7 +49,7 @@ public sealed class DocumentImportDataAccess(RentalDbContext db,AdminWriteServic
             var source=await db.SourceFiles.SingleOrDefaultAsync(x=>x.Id==doc.Id&&x.ActorId==batch.Actor.Id,ct);
             if(source is null) return new(false,"Original PDF not found.");
             var keys=batch.Rows.Select(x=>x.Key).ToArray();
-            if((await ImportedKeysAsync(doc.Hash,doc.Kind,doc.PropertyId,ct)).Any(keys.Contains))
+            if((await ImportedKeysAsync(doc,ct)).Any(keys.Contains))
                 return new(false,"At least one selected source row has already been imported. Deselect the duplicate or correct the existing ledger entry.");
             var tenantRows=batch.Rows.Any(r=>r.EntryType is not ("Expense" or "Income"));
             var lease=!tenantRows?null:await db.Leases.SingleOrDefaultAsync(l=>l.Id==doc.LeaseId&&l.PropertyId==doc.PropertyId,ct);

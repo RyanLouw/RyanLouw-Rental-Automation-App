@@ -14,14 +14,18 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
     document.querySelectorAll("[data-add-type]").forEach(button=>{
-        button.addEventListener("click",()=>{
-            if (rules.children.length>=60) return;
-            const row=document.getElementById("supplier-rule-template").content.cloneNode(true);
-            row.querySelector('select[name$=".EntryType"]').value=button.dataset.addType;
+        button.addEventListener("click",event=>{
+            if (rules.children.length>=60) {event.preventDefault();return;}
+            const template=document.getElementById("supplier-rule-template");
+            if(!template?.content)return; // normal form submit adds the draft rule on the server
+            const row=template.content.cloneNode(true);
+            const destination=row.querySelector('select[name$=".EntryType"]');
+            if(!destination)return;
+            destination.value=button.dataset.addType;
             rules.append(row);
             renumber();
-            rules.lastElementChild.querySelector('input[name$=".MatchText"]').focus();
-        });
+            event.preventDefault();
+            rules.lastElementChild.querySelector('input[name$=".MatchText"]')?.focus();        });
     });
     rules.addEventListener("change",event=>{
         if(event.target.matches("[data-history]"))showHistory(event.target.closest("[data-rule]"));

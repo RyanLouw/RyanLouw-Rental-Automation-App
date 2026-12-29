@@ -9,7 +9,7 @@
             @foreach(var type in new[]{("Service","Tenant — charge"),("Expense","Owner — tax expense"),("Income","Owner — rebate / credit"),("Credit","Tenant — credit")}){<option value="@type.Item1" selected="@(Model.EntryType==type.Item1)">@type.Item2</option>}
         </select></label>
         <label>Which amount on the line?<select name="@(prefix).AmountPosition">
-            <option value="-1" selected="@(Model.AmountPosition==-1)">Last amount (usually correct)</option>
+            <option value="-1" selected="@(Model.AmountPosition==-1)">Last amount (simple PDF)</option>
             <option value="1" selected="@(Model.AmountPosition==1)">First amount</option>
             <option value="2" selected="@(Model.AmountPosition==2)">Second amount</option>
             <option value="-2" selected="@(Model.AmountPosition==-2)">Second-last amount</option>
@@ -17,7 +17,7 @@
                 <option value="@position" selected="@(Model.AmountPosition==position)">Amount @position from the start</option>
                 <option value="@(-position)" selected="@(Model.AmountPosition==-position)">Amount @position from the end</option>
             }
-        </select></label>
+        </select><small>Invoice tables use Debit/Credit automatically, regardless of this setting.</small></label>
     </div>
     <details class="rule-options" open="@checksEnabled">
         <summary>Optional safety checks @(checksEnabled?"(configured)":"(off)")</summary>

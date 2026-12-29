@@ -21,7 +21,11 @@
 <label>Supplier type<select name="SupplierType">@foreach(var type in new[]{"Municipality","Body corporate","Other"}){<option selected="@(type==f.SupplierType)">@type</option>}</select></label></div>
 <label class="check-label"><input type="checkbox" name="Active" value="true" checked="@f.Active" /><input type="hidden" name="Active" value="false" /> Available for imports</label>
 <h2>What should the app look for?</h2>
-<p>Enter the text from the PDF, the name to show on the statement, and whether it belongs to the tenant or owner. If more than one rule matches a line, the first rule wins.</p>
+<div class="action-group supplier-rule-actions">
+<button type="submit" asp-action="AddRule" formnovalidate name="addRule" value="Service" data-add-type="Service">+ Tenant charge</button>
+<button type="submit" asp-action="AddRule" formnovalidate name="addRule" value="Expense" class="secondary" data-add-type="Expense">+ Owner tax expense</button>
+</div>
+<p>Enter the charge name, the name to show on the statement, and the destination. On a dated Debit/Credit/Cumulative invoice table, the app matches the charge name exactly and reads the transaction column — never the running balance.</p>
 @if(f.Id==0){<p><a asp-action="Index" asp-route-propertyId="@f.PropertyId" asp-route-id="0" asp-route-useDefaults="true">Start with common municipality and body corporate rules instead</a> (replaces unsaved rules).</p>}
 <p class="muted">Safety checks are optional. History starts at 0 months (off); switch it on once you have previous bills. Fixed minimum and maximum amounts can be used immediately.</p>
 <div id="supplier-rules">
@@ -30,18 +34,36 @@
 }
 </div>
 <template id="supplier-rule-template">@await Html.PartialAsync("_Rule",new SupplierRuleRequest(),new ViewDataDictionary(ViewData){{"Index",0}})</template>
-<div class="action-group"><button type="button" id="supplier-add-rule" class="secondary" data-add-type="Service">+ Tenant charge</button><button type="button" class="secondary" data-add-type="Expense">+ Owner tax expense</button></div>
+<div class="action-group supplier-rule-actions">
+<button type="submit" asp-action="AddRule" formnovalidate name="addRule" value="Service" data-add-type="Service">+ Tenant charge</button>
+<button type="submit" asp-action="AddRule" formnovalidate name="addRule" value="Expense" class="secondary" data-add-type="Expense">+ Owner tax expense</button>
+</div>
 <div class="supplier-test">
 <h2>Test against a sample PDF</h2><p class="muted">Test unsaved rule changes without posting transactions, saving PDFs, or updating the template.</p>
 <div class="field-grid"><label>Sample PDF<input type="file" name="samplePdf" accept="application/pdf,.pdf" /></label><label>PDF password (optional)<input name="pdfPassword" type="password" autocomplete="off" /></label></div>
 <label>Or paste text extracted from your supplier PDF<textarea name="SampleText" maxlength="150000">@f.SampleText</textarea></label>
-<label>Billing month<input type="month" name="testMonth" value="@(ViewData["TestMonth"]??DateTime.UtcNow.AddHours(2).ToString("yyyy-MM"))" /></label>
+<div class="field-grid">
+<label>Rental posting month<input type="month" name="testMonth" value="@(ViewData["TestMonth"]??DateTime.UtcNow.AddHours(2).ToString("yyyy-MM"))" /></label>
+<label>Invoice month on PDF (optional)<input type="month" name="sourceInvoiceMonth" value="@ViewData["SourceInvoiceMonth"]" /><small>Leave blank to use the newest invoice month in a dated statement.</small></label>
+</div>
 <button type="submit" asp-action="Test" class="secondary" formnovalidate>Test extraction and checks</button>
 @if(Model.Test is not null){
     <h3>Test results — @Model.Test.Candidates.Count line(s)</h3>
+    @if(Model.Test.Summary is not null){<p class="notice">@Model.Test.Summary</p>}
+    <p class="muted">Only configured rules appear here.</p>
     <div class="table-wrap"><table><thead><tr><th>Description</th><th>Destination</th><th>Amount (R)</th><th>Source line / rule</th></tr></thead><tbody>
     @foreach(var c in Model.Test.Candidates){<tr><td>@c.Description</td><td>@c.EntryType</td><td class="num">@c.Amount.ToString("N2",CultureInfo.GetCultureInfo("en-ZA"))</td><td>@c.Hint<details><summary>Source text</summary>@c.Raw</details></td></tr>}
     </tbody></table></div>
+    @if(Model.Test.Unmatched is {Count:>0} suggestions){
+        <details class="rule-options"><summary>@suggestions.Count other invoice charge(s) — not selected or imported. Add a rule if needed.</summary>
+        <div class="table-wrap"><table><thead><tr><th>Charge on invoice</th><th>Amount (R)</th><th>Add as</th></tr></thead><tbody>
+        @foreach(var suggestion in suggestions){
+            <tr><td>@suggestion.Description</td><td class="num">@suggestion.Amount.ToString("N2",CultureInfo.GetCultureInfo("en-ZA")) @(suggestion.Credit?"Cr":"")</td>
+            <td><div class="action-group"><button type="submit" asp-action="AddRule" formnovalidate name="addRule" value="@($"{(suggestion.Credit?"Credit":"Service")}|{suggestion.Description}")" class="secondary">Tenant</button>
+            <button type="submit" asp-action="AddRule" formnovalidate name="addRule" value="@($"{(suggestion.Credit?"Income":"Expense")}|{suggestion.Description}")" class="secondary">Owner</button></div></td></tr>
+        }
+        </tbody></table></div></details>
+    }
     @foreach(var check in Model.Checks??[]){<p class="@(check.Warning?"notice":"muted")"><strong>@check.Description:</strong> @check.Message</p>}
 }
 </div>
