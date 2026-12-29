@@ -29,14 +29,14 @@ public sealed class SupplierTemplateDataAccess(RentalDbContext db,AdminWriteServ
         return new(true,"Supplier template saved.",row.Id);
     },ct);
 
-    public async Task<IReadOnlyList<SupplierHistoryDto>> HistoryAsync(int propertyId,DateOnly from,DateOnly toExclusive,CancellationToken ct)
+    public async Task<IReadOnlyList<SupplierHistoryDto>> HistoryAsync(int propertyId,DateOnly fromDate,DateOnly toExclusive,CancellationToken ct)
     {
         var tenant=await (from e in db.LedgerEntries.AsNoTracking()
             join l in db.Leases.AsNoTracking() on e.LeaseId equals l.Id
-            where l.PropertyId==propertyId&&e.DeletedAt==null&&e.EntryDate>=from&&e.EntryDate<toExclusive&&
+            where l.PropertyId==propertyId&&e.DeletedAt==null&&e.EntryDate>=fromDate&&e.EntryDate<toExclusive&&
                 (e.EntryType=="Service"||e.EntryType=="Credit")
             select new SupplierHistoryDto(e.EntryDate,e.Description,e.EntryType,e.Amount)).ToListAsync(ct);
-        var owner=await db.TaxEntries.AsNoTracking().Where(e=>e.PropertyId==propertyId&&e.Date>=from&&e.Date<toExclusive)
+        var owner=await db.TaxEntries.AsNoTracking().Where(e=>e.PropertyId==propertyId&&e.Date>=fromDate&&e.Date<toExclusive)
             .Select(e=>new SupplierHistoryDto(e.Date,e.Description,e.EntryType,e.Amount)).ToListAsync(ct);
         return tenant.Concat(owner).ToList();
     }
