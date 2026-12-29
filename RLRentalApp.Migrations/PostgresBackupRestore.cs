@@ -30,6 +30,8 @@ internal static class PostgresBackupRestore
             "--username", settings.Username!, "--dbname", settings.Database!,
             "--no-owner", "--no-acl", "--single-transaction", "--exit-on-error", "--no-password", path
         ], settings.Password);
+        if (restore.ExitCode != 0 && restore.VersionMismatch)
+            throw new InvalidOperationException("The selected pg_restore is newer than the local PostgreSQL server and uses an unsupported setting. Select a pg_restore version matching the local server and compatible with the backup archive. The restore transaction was rolled back.");
         if (restore.ExitCode != 0)
             throw new InvalidOperationException("Backup restore failed and PostgreSQL rolled back the restore transaction. Check the PostgreSQL client version and backup compatibility. Restore diagnostics may contain private data and are not printed.");
         Console.WriteLine("Backup restored successfully.");
@@ -67,7 +69,7 @@ internal static class PostgresBackupRestore
         throw new InvalidOperationException("pg_restore was not found. Install PostgreSQL client tools or set RentalDemo__PgRestorePath to the pg_restore executable used by DBeaver.");
     }
 
-    private static async Task<(int ExitCode, string Output)> ExecuteAsync(
+    private static async Task<(int ExitCode, string Output, bool VersionMismatch)> ExecuteAsync(
         string executable, string[] arguments, string? password)
     {
         var info = new ProcessStartInfo(executable)
@@ -90,7 +92,8 @@ internal static class PostgresBackupRestore
             await process.WaitForExitAsync();
             throw new InvalidOperationException("pg_restore timed out. The restore transaction was not committed if it was still running.");
         }
-        await error; // Drain diagnostics, but never log potentially sensitive data.
-        return (process.ExitCode, await output);
+        // Inspect only a known compatibility diagnostic; never print potentially sensitive restore errors.
+        var versionMismatch = (await error).Contains("unrecognized configuration parameter \"transaction_timeout\"", StringComparison.Ordinal);
+        return (process.ExitCode, await output, versionMismatch);
     }
 }

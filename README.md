@@ -11,7 +11,7 @@ Prerequisites: .NET 10 SDK, Docker Desktop (or a working Docker-compatible conta
 
 1. Make a full PostgreSQL **Custom** format backup in DBeaver, containing schema and data for the entire rental database. Keep a secure copy outside the repository.
 2. Place the local file at `RLRentalApp.Migrations/Sql/LocalBackup/dump-postgres-202612291801.backup`, or set a different absolute path using `RentalDemo__BackupPath`.
-3. Install PostgreSQL client tools (including `pg_restore`, at least as recent as the `pg_dump` used for the export). The runner searches PATH and standard Windows/DBeaver client directories. If needed, specify the exact executable.
+3. Install PostgreSQL client tools (including `pg_restore`, compatible with both the local PostgreSQL server and the `pg_dump` version used for the export; preferably use the same major version for all three). The runner searches PATH and standard Windows/DBeaver client directories. If needed, specify the exact executable.
 
 PowerShell (optional overrides; use your own paths):
 
