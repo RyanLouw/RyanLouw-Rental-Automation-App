@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Npgsql;
 using RLRentalApp.Core.Interfaces;
 using RLRentalApp.Core.Managers;
 using RLRentalApp.Core.Services;
@@ -13,10 +12,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 var connection = builder.Configuration.GetConnectionString("rentaldb")
     ?? throw new InvalidOperationException("Start the Aspire AppHost.");
-// V2 is not yet production-ready. Block production even if credentials are supplied.
-if (!builder.Environment.IsDevelopment() || !builder.Configuration.GetValue<bool>("RentalDemo:Enabled")
-    || new NpgsqlConnectionStringBuilder(connection).Database != "rentaldb_v2_demo")
-    throw new InvalidOperationException("This first V2 build is only enabled for the Aspire demo database.");
+// V2 is not yet production-ready; both modes are restricted to local databases.
+var upgradeTest = LocalDatabaseSafety.Validate(connection, builder.Environment.IsDevelopment(),
+    builder.Configuration.GetValue<bool>("RentalDemo:Enabled"), builder.Configuration["RentalDemo:Mode"]);
 
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.ValueCountLimit = 4096);
 builder.Services.AddControllersWithViews(o =>
@@ -29,7 +27,7 @@ builder.Services.ConfigureApplicationCookie(o =>
 {
     o.LoginPath = "/Account/Login";
     o.AccessDeniedPath = "/Account/Denied";
-    o.Cookie.Name = "RLRentalV2.Demo";
+    o.Cookie.Name = upgradeTest ? "RLRentalV2.UpgradeTest" : "RLRentalV2.Demo";
     o.Cookie.HttpOnly = true;
     o.SlidingExpiration = true;
 });
@@ -57,7 +55,7 @@ builder.Services.AddHttpClient<GoogleDriveClient>(client=>client.Timeout=TimeSpa
     .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false})
     .RemoveAllLoggers();
 builder.Services.AddScoped<DriveAuthorizationService>();
-builder.Services.AddHostedService<DriveUploadWorker>();
+if (!upgradeTest) builder.Services.AddHostedService<DriveUploadWorker>();
 builder.Services.AddScoped<TaxManager>();
 builder.Services.AddSingleton<TaxReportPdfService>();
 builder.Services.AddSingleton<DocumentExtractionService>();

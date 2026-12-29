@@ -18,7 +18,7 @@ public sealed class GoogleDriveClient(HttpClient http,IConfiguration configurati
     private string ClientId=>configuration["GoogleDrive:ClientId"]??"";
     private string ClientSecret=>configuration["GoogleDrive:ClientSecret"]??"";
     private string RedirectUri=>configuration["GoogleDrive:RedirectUri"]??"http://localhost:5178/Admin/Integrations/GoogleCallback";
-    public bool Configured=>configuration.GetValue<bool>("GoogleDrive:AllowExternalUploads") &&
+    public bool Configured=>configuration["RentalDemo:Mode"] != "UpgradeTest" && configuration.GetValue<bool>("GoogleDrive:AllowExternalUploads") &&
         !string.IsNullOrWhiteSpace(ClientId)&&!string.IsNullOrWhiteSpace(ClientSecret)&&
         Uri.TryCreate(RedirectUri,UriKind.Absolute,out var uri)&&(uri.Scheme=="https"||uri.Scheme=="http"&&uri.IsLoopback)
         &&uri.AbsolutePath=="/Admin/Integrations/GoogleCallback";

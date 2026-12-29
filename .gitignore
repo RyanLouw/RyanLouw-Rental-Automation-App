@@ -8,5 +8,7 @@ appsettings.Local.json
 *.pfx
 .env
 TestResults/
+
 *.backup
 *.dump
+RLRentalApp.Migrations/Sql/LocalBackup/

@@ -5,30 +5,55 @@ Clean rewrite of the application, with the existing PostgreSQL schema as the com
 
 ## Run locally with Aspire
 
-Prerequisites: .NET 10 SDK, Docker Desktop (or a working Docker-compatible container runtime), and trusted local HTTPS development certificate.
+Prerequisites: .NET 10 SDK, Docker Desktop (or a working Docker-compatible container runtime), and a trusted local HTTPS development certificate.
+
+### Default: rehearse the V1-to-V2 upgrade with a local backup
+
+1. Make a full PostgreSQL **Custom** format backup in DBeaver, containing schema and data for the entire rental database. Keep a secure copy outside the repository.
+2. Place the local file at `RLRentalApp.Migrations/Sql/LocalBackup/dump-postgres-202612291801.backup`, or set a different absolute path using `RentalDemo__BackupPath`.
+3. Install PostgreSQL client tools (including `pg_restore`, at least as recent as the `pg_dump` used for the export). The runner searches PATH and standard Windows/DBeaver client directories. If needed, specify the exact executable.
+
+PowerShell (optional overrides; use your own paths):
+
+```powershell
+$env:RentalDemo__BackupPath = "C:\Backups\dump-postgres-202612291801.backup"
+$env:RentalDemo__PgRestorePath = "C:\Program Files\PostgreSQL\17\bin\pg_restore.exe"
+```
 
 ```sh
 dotnet dev-certs https --trust
 dotnet run --project RLRentalApp.AppHost
 ```
 
-The Aspire dashboard starts:
-- PostgreSQL container with a persistent development volume.
-- A dedicated database named `rentaldb_v2_demo` (connection resource `rentaldb`).
-- A one-shot schema and demo data bootstrap (idempotent, guarded against non-demo DB names).
-- The web app, only after database initialisation succeeds.
+Aspire provisions a persistent local PostgreSQL container and a **dedicated database `rentaldb_v2_test`**. The migration process:
+- Only restores if that database is completely empty. Validates all required legacy tables and their data sections in the archive first.
+- Restores schema and data in a single transaction, without dropping anything, and without restoring the original roles/privileges.
+- Does not run the V1 baseline or synthetic seed on restored data. Applies only the ordered additive V2 SQL scripts; records their checksums in `v2_schema_migration` and skips already applied scripts.
+- Checks original rows/columns in 11 rental tables before and after the upgrade, rolling back the additive migration transaction if any original rows differ.
+- Creates the local Identity administrator and starts the web app only after successful migration. External Google Drive uploads are disabled in this mode. Email sending is not implemented.
+- On subsequent starts, skips the backup restore even if the file is no longer present. An incomplete backup fails visibly instead of falling back to demo data.
 
-Open the **web** endpoint in the Aspire dashboard. Home is at `/`, Administration at `/Admin`, and the historical ledger at `/Admin/Ledger`. After updating an existing demo, sign out and back in to refresh the administrator role. Login: `demo@rental.local` / `DemoRental!2027`.
-These credentials are synthetic and only available within the development demo. No production database connection,
-email credentials or actual tenant information is needed. Demo records use the month of first boot; choose that month for statement previews.
-To restart with fresh demo data, explicitly remove the local Aspire PostgreSQL volume via your container runtime (this removes only that demo database; confirm the exact volume first).
+Open the **web** endpoint in Aspire. Login: `demo@rental.local` / `DemoRental!2027`. These credentials are for local testing only. Do not expose the test instance publicly; it may contain real tenant information. A local copy is not a production deployment.
+
+**Never commit a real rental backup.** The backup directory and extensions are ignored for new files, but an already tracked backup must be removed from Git separately after safely preserving your local copy. Removing a file from the branch does not remove its contents from previous Git history. Do not run the migration against the live server.
+
+### Optional: use synthetic demo data instead
+
+PowerShell:
+
+```powershell
+$env:RentalDemo__Mode = "Demo"
+dotnet run --project RLRentalApp.AppHost
+```
+
+Set `RentalDemo__Mode` back to `UpgradeTest` to return to the restored database. Demo uses a separate `rentaldb_v2_demo` database; its synthetic data and existing edits are retained. Do not delete the shared PostgreSQL volume to reset one mode because both databases are stored there.
 
 ## Projects
 
 - Web: thin MVC controllers and views, document renderer, configuration and dependency composition.
 - Core: models, DTOs, interfaces, focused managers, business-rule services. No EF or database entity dependencies.
 - DataAccess: EF Core mappings of legacy rental tables, DTO projections, transactional audited changes and ASP.NET Identity.
-- Migrations: demo-only baseline and seed; no destructive migration scripts.
+- Migrations: local backup restoration and tracked additive upgrades; baseline and seed for synthetic demo mode only.
 - AppHost / ServiceDefaults: local orchestration, health and telemetry.
 - Tests: statement and daily-interest business rules.
 
@@ -60,8 +85,8 @@ real anonymized statements are needed to verify layouts and add configurable tem
 
 ## Critical safety and compatibility notes
 
-- The existing database **is not modified**. Both bootstrap and V2 web are deliberately restricted to the named local demo database and Development environment.
-- Additive V2 audit and soft-delete columns are applied only in the demo database. The original source payment/service/rent-rate records are retained unchanged; statement_sdt is the authoritative corrected V2 ledger. Historical rent corrections therefore do not overwrite rental agreements. Production migration and reconciliation must account for this. Selected legacy SQL schema scripts are reused only to create the demo schema. Test/demo data reset scripts were excluded. Existing production migration history must not be replayed.
+- The existing database **is not modified**. Both bootstrap and V2 web are restricted to the two named local databases and Development environment.
+- Additive V2 audit and soft-delete columns are applied only in the selected local test or demo database. The original source payment/service/rent-rate records are retained unchanged; statement_sdt is the authoritative corrected V2 ledger. Historical rent corrections therefore do not overwrite rental agreements. Production migration and reconciliation must account for this. Selected legacy SQL schema scripts are reused only to create the demo schema. Test/demo data reset scripts were excluded. Existing production migration history must not be replayed.
 - The demo reads and edits legacy `statement_sdt` as the ledger and `tenant.current_amount_outstanding` as the historic opening balance, as V1 did. Reconcile those balances against real issued statements (including tenants with multiple leases) before production rollout.
 - The displayed statement is a preview: projected rent is **not** posted, and PDFs are drafts. Interest is quoted only, never posted or included silently in the PDF. No emails are sent.
 - The interest preview uses the posted net balance on the configurable due day (initially the 4th), excluding future postings, and positive payments after the 4th. Fee eligibility, prior periods/credits, interest-on-interest policy, and audit-backed posting must be settled before enabling charges. 365-day simple interest is inherited from V1.

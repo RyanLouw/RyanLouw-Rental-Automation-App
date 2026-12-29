@@ -50,6 +50,8 @@ jobs:
         run: |
           dotnet run --project RLRentalApp.Migrations -c Release --no-build --no-launch-profile
           dotnet run --project RLRentalApp.Migrations -c Release --no-build --no-launch-profile
+      - name: Rehearse backup restore and upgrade with synthetic data
+        run: bash scripts/smoke_upgrade.sh
       - name: Prepare comma-decimal locale
         run: sudo locale-gen af_ZA.UTF-8
       - name: Smoke test authenticated ledger and PDF under Afrikaans locale
