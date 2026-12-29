@@ -7,9 +7,32 @@ export ConnectionStrings__rentaldb='Host=127.0.0.1;Port=5432;Database=rentaldb_v
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+# Use the PostgreSQL service container's native client to guarantee matching versions in CI.
+# pg_restore supports reading a custom archive on stdin; the app still launches a real CLI process.
+if [ -n "${CI_POSTGRES_CONTAINER:-}" ]; then
+    cat > "$tmp/pg_restore" <<'RESTORE'
+#!/usr/bin/env bash
+set -euo pipefail
+args=("$@")
+last=$(($# - 1))
+archive="${args[$last]}"
+docker exec -i -e PGPASSWORD "$CI_POSTGRES_CONTAINER" pg_restore "${args[@]:0:$last}" < "$archive"
+RESTORE
+    chmod +x "$tmp/pg_restore"
+    export RentalDemo__PgRestorePath="$tmp/pg_restore"
+fi
+
+dump_database() {
+    if [ -n "${CI_POSTGRES_CONTAINER:-}" ]; then
+        docker exec -e PGPASSWORD "$CI_POSTGRES_CONTAINER" pg_dump -h 127.0.0.1 -U "$PGUSER" -Fc -d "$1" > "$2"
+    else
+        pg_dump -Fc -d "$1" -f "$2"
+    fi
+}
+
 psql -d rentaldb_v2_demo -v ON_ERROR_STOP=1 -c 'CREATE DATABASE rentaldb_v2_test'
 psql -d rentaldb_v2_demo -v ON_ERROR_STOP=1 -c 'CREATE DATABASE rentaldb_v1_fixture'
-pg_dump -Fc -d rentaldb_v1_fixture -f "$tmp/incomplete.backup"
+dump_database rentaldb_v1_fixture "$tmp/incomplete.backup"
 export RentalDemo__BackupPath="$tmp/incomplete.backup"
 if dotnet run --project RLRentalApp.Migrations -c Release --no-build --no-launch-profile > "$tmp/rejected.log" 2>&1; then
     echo "Incomplete backup was accepted"; exit 1
@@ -25,7 +48,7 @@ snapshot() {
     psql -At -d "$1" -c 'SELECT count(*), sum(amount) FROM statement_sdt; SELECT count(*),sum(amount) FROM payment; SELECT count(*) FROM property; SELECT count(*) FROM tenant; SELECT count(*) FROM lease; SELECT count(*),sum(amount) FROM property_tax_entry;'
 }
 before="$(snapshot rentaldb_v1_fixture)"
-pg_dump -Fc -d rentaldb_v1_fixture -f "$tmp/fixture.backup"
+dump_database rentaldb_v1_fixture "$tmp/fixture.backup"
 export RentalDemo__BackupPath="$tmp/fixture.backup"
 dotnet run --project RLRentalApp.Migrations -c Release --no-build --no-launch-profile
 test "$before" = "$(snapshot rentaldb_v2_test)"
