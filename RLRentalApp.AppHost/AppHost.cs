@@ -7,7 +7,7 @@ if (mode is not ("Demo" or "UpgradeTest"))
 
 var backupPath = Path.GetFullPath(builder.Configuration["RentalDemo:BackupPath"]
     ?? Path.Combine(builder.AppHostDirectory, "..", "RLRentalApp.Migrations", "Sql", "LocalBackup",
-        "dump-postgres-202612291801.backup"), builder.AppHostDirectory);
+        "dump-rentaldb-202612291839.backup"), builder.AppHostDirectory);
 
 // Separate persistent databases; neither mode touches the production server.
 var postgres = builder.AddPostgres("postgres").WithDataVolume();
