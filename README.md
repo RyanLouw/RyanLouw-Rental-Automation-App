@@ -28,8 +28,8 @@ dotnet run --project RLRentalApp.AppHost
 Aspire provisions a persistent local PostgreSQL container and a **dedicated database `rentaldb_v2_test`**. The migration process:
 - Only restores if that database is completely empty. Validates all required legacy tables and their data sections in the archive first.
 - Restores schema and data in a single transaction, without dropping anything, and without restoring the original roles/privileges.
-- Does not run the V1 baseline or synthetic seed on restored data. Applies only the ordered additive V2 SQL scripts; records their checksums in `v2_schema_migration` and skips already applied scripts.
-- Checks original rows/columns in 11 rental tables before and after the upgrade, rolling back the additive migration transaction if any original rows differ.
+- Does not run the V1 baseline or synthetic seed on restored data. Applies the ordered additive V2 SQL scripts, then the explicitly guarded January 2027 date reconciliation in UpgradeTest mode. Records their checksums in `v2_schema_migration` and skips already applied scripts.
+- Checks original rows/columns in 11 rental tables before and after the upgrade, rolling back if any original rows differ during the additive schema migrations. The one-off reconciliation runs only after that verification, in the same transaction.
 - Creates the local Identity administrator and starts the web app only after successful migration. External Google Drive uploads are disabled in this mode. Email sending is not implemented.
 - On subsequent starts, skips the backup restore even if the file is no longer present. An incomplete backup fails visibly instead of falling back to demo data.
 
@@ -232,3 +232,10 @@ The monthly dashboard checks every tracked property month through the selected p
 Rent is checked per active contract (including partial months), with one rent posting on the first of the month or first contractual day, the effective rent rate, and no duplicate charges. A zero configured rate requires no posting. Missing months, unexpected amounts, suspicious dates, and conflicting rates are visible; resolve errors in the historical ledger/contract settings. Confirm a genuine vacancy, waiver or agreed amount difference with an audited reason. An explicit prior monthly rent waiver also carries into history while the underlying evidence remains unchanged. These are review decisions, not automatic financial credits; post any actual credit separately. Exceptions are invalidated when relevant rent evidence changes.
 
 The statement-review and external-email-confirmation checklist actions remain blocked until the property history is resolved. Drafts can still be viewed/downloaded. Existing next-month rent is detected and protected from repeat posting, but now needs confirmation to count in monthly progress. The outgoing contract remains available through the following processing month for final services; only the active incoming contract is expected to receive future rent. Check partial-month amounts and allocate delayed supplier bills to the appropriate contracts manually.
+
+
+### January 2027 local backup reconciliation
+
+`V2January2027Reconciliation.sql` is a one-time, versioned **local UpgradeTest** data migration, not a production migration. It also runs when restarting an already restored local database that has not applied it. The January statement is prepared in the **December 2026** processing month: rent is due next month, while services and owner expenses belong to the processing month.
+
+The script only recognises the specific legacy property/transaction snapshot through aggregate SHA-256 fingerprints. Unrelated backup data is left alone, mismatched target records or duplicate rental months abort the transaction, and already corrected dates do not create duplicate audit entries. It corrects two rent dates, two service dates and twenty owner-expense dates; it records before/after details in V2 audit history without changing amounts, payments or the original source records. The uncertain older rent history and rebate signs are deliberately not changed. No private backup or tenant details are included in the migration. Select December 2026 on the monthly dashboard after starting Aspire.

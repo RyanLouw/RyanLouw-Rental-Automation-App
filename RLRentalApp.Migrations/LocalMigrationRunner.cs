@@ -65,32 +65,43 @@ internal static class LocalMigrationRunner
             );
             """);
         foreach (var script in UpgradeScripts)
-        {
-            var sql = await ReadScriptAsync(script);
-            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sql.Replace("\r\n", "\n"))));
-            await using var lookup = new NpgsqlCommand("SELECT sha256 FROM v2_schema_migration WHERE name = @name", db, tx);
-            lookup.Parameters.AddWithValue("name", script);
-            if (await lookup.ExecuteScalarAsync() is string applied)
-            {
-                if (applied != hash)
-                    throw new InvalidOperationException($"Previously applied migration {script} has changed. Add a new migration instead.");
-                continue;
-            }
-            Console.WriteLine($"Applying {script}");
-            await RunAsync(db, tx, sql);
-            await using var record = new NpgsqlCommand("INSERT INTO v2_schema_migration(name, sha256) VALUES (@name, @hash)", db, tx);
-            record.Parameters.AddWithValue("name", script);
-            record.Parameters.AddWithValue("hash", hash);
-            await record.ExecuteNonQueryAsync();
-        }
+            await ApplyVersionedScriptAsync(db, tx, script);
 
+        // The additive schema migrations must leave every original value unchanged.
         foreach (var snap in snapshots)
             if (snap.Fingerprint != await FingerprintAsync(db, tx, snap.Table, snap.Columns))
                 throw new InvalidOperationException($"Existing records changed during migration in {snap.Table}; rolling back the upgrade.");
 
-        await tx.CommitAsync();
+        // Explicit, audited data repair is intentionally separate from the schema-only
+        // fingerprint check. It owns its own target fingerprints and duplicate guards,
+        // runs only in the local backup upgrade mode, and shares the transaction.
         if (upgrade)
-            Console.WriteLine("Verified original records in all 11 legacy rental tables; no changes made to them.");
+        {
+            Console.WriteLine("Verified original records in all 11 legacy rental tables before data corrections.");
+            await ApplyVersionedScriptAsync(db, tx, "V2January2027Reconciliation.sql");
+        }
+
+        await tx.CommitAsync();
+    }
+
+    private static async Task ApplyVersionedScriptAsync(NpgsqlConnection db, NpgsqlTransaction tx, string script)
+    {
+        var sql = await ReadScriptAsync(script);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sql.Replace("\r\n", "\n"))));
+        await using var lookup = new NpgsqlCommand("SELECT sha256 FROM v2_schema_migration WHERE name = @name", db, tx);
+        lookup.Parameters.AddWithValue("name", script);
+        if (await lookup.ExecuteScalarAsync() is string applied)
+        {
+            if (applied != hash)
+                throw new InvalidOperationException($"Previously applied migration {script} has changed. Add a new migration instead.");
+            return;
+        }
+        Console.WriteLine($"Applying {script}");
+        await RunAsync(db, tx, sql);
+        await using var record = new NpgsqlCommand("INSERT INTO v2_schema_migration(name, sha256) VALUES (@name, @hash)", db, tx);
+        record.Parameters.AddWithValue("name", script);
+        record.Parameters.AddWithValue("hash", hash);
+        await record.ExecuteNonQueryAsync();
     }
 
     private sealed record TableSnapshot(string Table, List<string> Columns, string Fingerprint);

@@ -52,7 +52,7 @@ dump_database rentaldb_v1_fixture "$tmp/fixture.backup"
 export RentalDemo__BackupPath="$tmp/fixture.backup"
 dotnet run --project RLRentalApp.Migrations -c Release --no-build --no-launch-profile
 test "$before" = "$(snapshot rentaldb_v2_test)"
-test "$(psql -At -d rentaldb_v2_test -c 'SELECT count(*) FROM v2_schema_migration')" = 9
+test "$(psql -At -d rentaldb_v2_test -c 'SELECT count(*) FROM v2_schema_migration')" = 10
 test "$(psql -At -d rentaldb_v2_test -c "SELECT to_regclass('public.v2_demo_bootstrap') IS NULL")" = t
 test "$(psql -At -d rentaldb_v2_test -c "SELECT count(*) FROM property WHERE name = 'Upgrade fixture sentinel'")" = 1
 test "$(psql -At -d rentaldb_v2_test -c 'SELECT count(*) FROM "AspNetUsers"')" = 1
@@ -60,5 +60,9 @@ test "$(psql -At -d rentaldb_v2_test -c 'SELECT count(*) FROM "AspNetUsers"')" =
 rm "$tmp/fixture.backup"
 dotnet run --project RLRentalApp.Migrations -c Release --no-build --no-launch-profile
 test "$before" = "$(snapshot rentaldb_v2_test)"
-test "$(psql -At -d rentaldb_v2_test -c 'SELECT count(*) FROM v2_schema_migration')" = 9
-echo "Restore, migration history, incomplete archive rejection, and restart passed."
+test "$(psql -At -d rentaldb_v2_test -c 'SELECT count(*) FROM v2_schema_migration')" = 10
+test "$(psql -At -d rentaldb_v2_test -c "SELECT count(*) FROM v2_schema_migration WHERE name='V2January2027Reconciliation.sql'")" = 1
+test "$(psql -At -d rentaldb_v2_test -c "SELECT count(*) FROM v2_ledger_audit WHERE actor_id='migration:jan2027'")" = 0
+test "$(psql -At -d rentaldb_v2_test -c "SELECT count(*) FROM v2_admin_audit WHERE actor_id='migration:jan2027'")" = 0
+echo "Restore, migration history, incomplete archive rejection, unrelated backup and restart passed."
+bash scripts/smoke_reconciliation.sh
