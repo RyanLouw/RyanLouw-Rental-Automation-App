@@ -487,4 +487,12 @@ vacant_dashboard=get(f"/?propertyId={vacant_id}&month={month}").decode()
 assert "No rental contract selected" in vacant_dashboard and 'data-checklist-step="Payments"' not in vacant_dashboard
 vacant_dashboard=checklist_update(vacant_dashboard,"OwnerExpenses","NotApplicable","Smoke no owner expenses")
 assert checklist_row(vacant_dashboard,"OwnerExpenses")[0]=="NotApplicable",vacant_dashboard[:7000]
+assert 'data-rent-history-status="Vacancy unconfirmed"' in vacant_dashboard
+vacancy_match=re.search(r'<tr data-rent-history-month="'+month+r'" data-rent-history-scope="0".*?</tr>',vacant_dashboard,re.S)
+assert vacancy_match,"Vacancy review row missing"
+vacancy_fields={k:(v if v is not None else "") for k,v in Fields(vacancy_match.group(0)).values.items()}
+vacant_dashboard=post("/Home/UpdateRentHistory",vacant_dashboard,{**vacancy_fields,"Approved":"true","Reason":"Smoke confirmed vacancy"})
+assert 'data-rent-history-status="Vacancy confirmed"' in vacant_dashboard
+assert "Smoke confirmed vacancy" in get("/Admin/Audit").decode()
+
 print("Monthly property overview, unaffiliated owner-only property, audited review/skip, stale submit, separate periods and changed payment invalidation passed.")

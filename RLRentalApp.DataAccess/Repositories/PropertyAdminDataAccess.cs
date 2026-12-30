@@ -11,7 +11,7 @@ public sealed class PropertyAdminDataAccess(RentalDbContext db, AdminWriteServic
 {
     public async Task<IReadOnlyList<PropertyDto>> GetAsync(CancellationToken ct) =>
         await db.Properties.AsNoTracking().OrderByDescending(p=>p.IsActive).ThenBy(p=>p.Name)
-            .Select(p=>new PropertyDto(p.Id,p.Name,p.AddressLine1,p.AddressLine2,p.Notes,p.IsActive,p.Version)).ToListAsync(ct);
+            .Select(p=>new PropertyDto(p.Id,p.Name,p.AddressLine1,p.AddressLine2,p.Notes,p.IsActive,p.Version,DateOnly.FromDateTime(p.CreatedAt),p.RentTrackingStart)).ToListAsync(ct);
 
     public Task<AdminResultDto> SaveAsync(PropertyRequest request, AdminChangeContextDto context, CancellationToken ct) =>
         writer.RunAsync(async () =>
@@ -20,7 +20,7 @@ public sealed class PropertyAdminDataAccess(RentalDbContext db, AdminWriteServic
             var item = isNew ? new PropertyEntity { IsActive=true } : await db.Properties.SingleOrDefaultAsync(p=>p.Id==request.Id,ct);
             if (item is null || (!isNew && item.Version!=request.Version)) return new(false,"Property not found or changed. Reload.");
             var before = isNew ? null : AdminWriteService.Snapshot(item);
-            item.Name=request.Name; item.AddressLine1=request.AddressLine1; item.AddressLine2=request.AddressLine2; item.Notes=request.Notes;
+            item.Name=request.Name; item.AddressLine1=request.AddressLine1; item.AddressLine2=request.AddressLine2; item.Notes=request.Notes; item.RentTrackingStart=request.RentTrackingStart;
             if (isNew) db.Properties.Add(item); else item.Version++;
             await db.SaveChangesAsync(ct);
             writer.Audit("Property",item.Id,isNew?"Create":"Update",context,before,item);

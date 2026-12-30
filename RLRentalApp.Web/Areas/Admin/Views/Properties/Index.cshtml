@@ -11,6 +11,7 @@
 <label>Property name<input name="Name" value="@f.Name" required maxlength="200" /></label>
 <label>Address line 1<input name="AddressLine1" value="@f.AddressLine1" maxlength="300" /></label>
 <label>Address line 2<input name="AddressLine2" value="@f.AddressLine2" maxlength="300" /></label>
+<label>Rent tracking start (optional)<input type="date" name="RentTrackingStart" value="@(f.RentTrackingStart?.ToString("yyyy-MM-dd"))" /><small class="muted">Defaults to the date the property was added@(selected?.AddedOn is { } added ? " ("+added.ToString("dd MMM yyyy")+")" : ""). Only change if historical rent tracking started on a different date.</small></label>
 <label>Notes<textarea name="Notes" maxlength="4000">@f.Notes</textarea></label>
 <label>Reason for change<input name="Reason" value="@f.Reason" required maxlength="500" /></label>
 <button>Save property</button>

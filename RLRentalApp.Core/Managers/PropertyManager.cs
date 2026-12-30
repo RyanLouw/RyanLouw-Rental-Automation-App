@@ -15,7 +15,7 @@ public sealed class PropertyManager(IPropertyAdminDataAccess data, TimeProvider 
         return new(properties, form ?? (item is null ? new() : new()
         {
             Id = item.Id, Version = item.Version, Name = item.Name, AddressLine1 = item.AddressLine1,
-            AddressLine2 = item.AddressLine2, Notes = item.Notes
+            AddressLine2 = item.AddressLine2, Notes = item.Notes, RentTrackingStart = item.RentTrackingStart
         }));
     }
 
@@ -26,6 +26,7 @@ public sealed class PropertyManager(IPropertyAdminDataAccess data, TimeProvider 
         request.AddressLine2 = Clean(request.AddressLine2);
         request.Notes = Clean(request.Notes);
         if (request.Id < 0 || request.Version < 0 || request.Name.Length is < 1 or > 200 ||
+            (request.RentTrackingStart is { } start && (!DateValid(start) || start>Today(clock))) ||
             !Fits(request.AddressLine1,300) || !Fits(request.AddressLine2,300) || !Fits(request.Notes,4000) || !ReasonValid(request.Reason))
             return Task.FromResult(new AdminResultDto(false,"Enter a property name, valid details and a reason (up to 500 characters)."));
         return data.SaveAsync(request, Context(clock, actor, request.Reason), ct);

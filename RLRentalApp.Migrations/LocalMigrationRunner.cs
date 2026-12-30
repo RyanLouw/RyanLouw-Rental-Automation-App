@@ -15,7 +15,7 @@ internal static class LocalMigrationRunner
     [
         "V2Settings.sql", "V2LedgerEditing.sql", "V2Administration.sql",
         "V2DocumentImports.sql", "V2DocumentStorage.sql", "V2SupplierTemplates.sql",
-        "V2SupplierInvoiceKeys.sql", "V2MonthlyChecklist.sql"
+        "V2SupplierInvoiceKeys.sql", "V2MonthlyChecklist.sql", "V2RentHistory.sql"
     ];
 
     public static async Task InitializeAsync(NpgsqlConnection db, string connection, bool upgrade,

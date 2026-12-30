@@ -1,0 +1,56 @@
+@model RentHistoryVm
+@{
+    var history=Model.Property.RentHistory;
+    var processing=Model.ProcessingMonth;
+    var returnLeaseId=Model.ReturnLeaseId;
+}
+@if(history is not null){
+    <details id="rent-history" class="card" open="@(history.Unresolved>0?"open":null)">
+        <summary>
+            <strong>Historical rent checks</strong>
+            <span class="checklist-badge @(history.Complete?"done":"warning")">@(history.Complete?"All recorded months covered":$"{history.Unresolved} to resolve")</span>
+        </summary>
+        <p class="muted">Tracking from @history.Start.ToString("MMMM yyyy") through @processing.ToString("MMMM yyyy"). Missing charges need investigation, not automatic posting. A recorded vacancy or intentional waiver requires a reason; the ledger is never changed by these confirmations.</p>
+        <a asp-area="Admin" asp-controller="Properties" asp-action="Index" asp-route-id="@Model.Property.Property.Id">Change tracking start</a>
+        @if(history.Months.Count==0){<p>No tracked months in this processing period.</p>}
+        else{
+            <div class="table-wrap"><table class="management-table">
+                <thead><tr><th>Month</th><th>Contract</th><th>Expected (R)</th><th>Posted (R)</th><th>Check</th><th>Resolution</th></tr></thead>
+                <tbody>
+                @foreach(var row in history.Months.OrderByDescending(r=>r.Month).ThenBy(r=>r.LeaseScopeId)){
+                    <tr data-rent-history-month="@row.Month.ToString("yyyy-MM")" data-rent-history-scope="@row.LeaseScopeId" data-rent-history-status="@row.Status">
+                        <td>@row.Month.ToString("MMM yyyy")</td>
+                        <td>@row.TenantName</td>
+                        <td>@(row.Expected?.ToString("N2")??"—")</td>
+                        <td>@row.Actual.ToString("N2") <small>(@row.Count)</small></td>
+                        <td><span class="checklist-badge @(row.Complete?"done":"warning")">@row.Status</span><p class="muted">@row.Detail</p>
+                            @if(row.Saved is {Approved:true} saved){<small>@saved.ActorName · @saved.Reason</small>}
+                        </td>
+                        <td>
+                            @if(row.LeaseScopeId>0 && !row.Complete){
+                                <a asp-area="Admin" asp-controller="Ledger" asp-action="Index" asp-route-leaseId="@row.LeaseScopeId" asp-route-month="@row.Month.ToString("yyyy-MM")">Check ledger</a>
+                            }
+                            @if(row.CanApprove||row.CanReopen){
+                                <form method="post" asp-controller="Home" asp-action="UpdateRentHistory" class="form-stack rent-history-form">
+                                    <input type="hidden" name="PropertyId" value="@Model.Property.Property.Id" />
+                                    <input type="hidden" name="LeaseScopeId" value="@row.LeaseScopeId" />
+                                    <input type="hidden" name="ReturnLeaseId" value="@returnLeaseId" />
+                                    <input type="hidden" name="ProcessingMonth" value="@processing.ToString("yyyy-MM")" />
+                                    <input type="hidden" name="Month" value="@row.Month.ToString("yyyy-MM-dd")" />
+                                    <input type="hidden" name="Fingerprint" value="@row.Fingerprint" />
+                                    <input type="hidden" name="Version" value="@(row.Saved?.Version??0)" />
+                                    <input name="Reason" required maxlength="500" placeholder="Reason (required)" aria-label="Rent history reason for @row.Month.ToString("MMMM yyyy")" />
+                                    <div class="action-group">
+                                        @if(row.CanApprove){<button type="submit" name="Approved" value="true">@(row.LeaseScopeId==0?"Confirm vacancy":row.Count==0?"Approve no rent":"Approve amount")</button>}
+                                        @if(row.CanReopen){<button class="secondary" type="submit" name="Approved" value="false">Reopen</button>}
+                                    </div>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </details>
+}

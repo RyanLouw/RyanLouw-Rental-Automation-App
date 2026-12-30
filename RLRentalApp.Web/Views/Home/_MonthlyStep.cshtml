@@ -46,7 +46,7 @@
             <input type="hidden" name="Step" value="@step.Step" />
             <input type="hidden" name="Version" value="@(step.Saved?.Version??0)" />
             <input type="hidden" name="Fingerprint" value="@step.Fingerprint" />
-            <input name="Reason" maxlength="500" placeholder="Reason (required to skip / reopen)" aria-label="Reason for @step.Label" />
+            <input name="Reason" maxlength="500" placeholder="@(step.RequiresReason?"Reason required for rent adjustment":"Reason (required to skip / reopen)")" aria-label="Reason for @step.Label" />
             <div class="action-group">
                 @if(step.CanReview){<button type="submit" name="Decision" value="Reviewed">@(step.Step==MonthlyStep.Email?"Confirm sent externally":"Mark reviewed")</button>}
                 @if(step.CanSkip){<button type="submit" class="secondary" name="Decision" value="NotApplicable">Not applicable</button>}

@@ -26,6 +26,20 @@ public sealed class HomeController(DashboardManager manager,MonthlyChecklistMana
         TempData[result.Success?"Success":"Error"]=result.Message;
         return RedirectToAction(nameof(Index),"Home",new {leaseId=request.ReturnLeaseId,propertyId=request.PropertyId,month=request.Month},"monthly-checklist");
     }
+    [HttpPost,Authorize(Roles="Admin")]
+    public async Task<IActionResult> UpdateRentHistory(RentHistoryReviewRequest request,CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(request.ProcessingMonth)||!ProcessingMonth.TryParse(request.ProcessingMonth,out var period))
+            return BadRequest("Select a valid processing month.");
+        if(!ModelState.IsValid)TempData["Error"]="Invalid rent history review.";
+        else
+        {
+            var actor=new AuditActorDto(User.FindFirstValue(ClaimTypes.NameIdentifier)??"",User.Identity?.Name??"");
+            var result=await checklist.UpdateRentHistoryAsync(request,period,actor,ct);
+            TempData[result.Success?"Success":"Error"]=result.Message;
+        }
+        return RedirectToAction(nameof(Index),"Home",new {leaseId=request.ReturnLeaseId,propertyId=request.PropertyId,month=request.ProcessingMonth},"rent-history");
+    }
     [HttpGet]
     public async Task<IActionResult> Capture(int leaseId,string? month,string? type,CancellationToken ct)
     {

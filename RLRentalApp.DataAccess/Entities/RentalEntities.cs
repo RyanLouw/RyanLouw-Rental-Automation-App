@@ -1,6 +1,6 @@
 namespace RLRentalApp.DataAccess.Entities;
 
-internal sealed class PropertyEntity { public int Id { get; set; } public string Name { get; set; } = ""; public string? AddressLine1 { get; set; } public string? AddressLine2 { get; set; } public string? Notes { get; set; } public bool IsActive { get; set; } public int Version { get; set; } }
+internal sealed class PropertyEntity { public int Id { get; set; } public string Name { get; set; } = ""; public string? AddressLine1 { get; set; } public string? AddressLine2 { get; set; } public string? Notes { get; set; } public bool IsActive { get; set; } public int Version { get; set; } public DateTime CreatedAt { get; set; } public DateOnly? RentTrackingStart { get; set; } }
 internal sealed class TenantEntity { public int Id { get; set; } public string FullName { get; set; } = ""; public decimal CurrentAmountOutstanding { get; set; } public string? PaymentReference { get; set; } public string? Email { get; set; } public string? Phone { get; set; } public string? Notes { get; set; } public bool IsActive { get; set; } public decimal DepositHeld { get; set; } public int Version { get; set; } }
 internal sealed class LeaseEntity
 {
